@@ -8,6 +8,10 @@ interface Props {
 
 const marca = (si: boolean) => (si ? "X" : "");
 
+/** Caben ~26 letras monoespaciadas a 9 pt; un nombre más largo se achica (y, si hace falta, baja de línea). */
+const estiloNombre = (nombre: string): React.CSSProperties | undefined =>
+  nombre.length <= 26 ? undefined : { fontSize: `${Math.max(6.5, (9 * 26) / nombre.length).toFixed(2)}pt`, whiteSpace: "normal", lineHeight: 1.05 };
+
 /** Una copia del formato (la de RRHH y la de jefatura son idénticas). */
 function Copia({ d }: { d: DatosControlLicencia }) {
   return (
@@ -24,7 +28,9 @@ function Copia({ d }: { d: DatosControlLicencia }) {
         <span>Dependencia:</span>
         <span className="valor linea">{d.dependencia}</span>
         <span>Nombre del Empleado:</span>
-        <span className="valor linea">{d.nombre}</span>
+        <span className="valor linea" style={estiloNombre(d.nombre)}>
+          {d.nombre}
+        </span>
       </div>
 
       <p className="negrita bloque">Tiene Licencia para retirarse de sus labores:</p>

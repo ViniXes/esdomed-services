@@ -1,7 +1,8 @@
 // Formato "CONTROL DE LICENCIA" de RRHH (permisos de hasta cinco días), ya
 // lleno con los datos de un permiso de Trámites de personal. Cada permiso sale
 // en dos copias lado a lado (Recurso Humanos y Copia Jefatura) y caben dos
-// permisos por hoja carta, como en el formulario de Excel de RRHH.
+// permisos por hoja carta, como en el formulario de Excel de RRHH. Un permiso
+// que salta días sin turno sale en un control por tramo (tramosLicencia.ts).
 //
 // Qué se marca:
 //   A.1 con goce   → Con sueldo  + motivo Personal
@@ -11,6 +12,7 @@
 import type { CategoriaTramitePersonal, TramitePersonal } from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { NOMBRES_MES } from "@/lib/esdomed/plan";
+import type { TramoLicencia } from "@/lib/tramites/tramosLicencia";
 
 export type MotivoLicencia =
   | "personal"
@@ -105,27 +107,33 @@ export function tiempoTotalLicencia(horas: number | undefined, inicio: Date, fin
   return { dias: "-", horas: h ? String(h) : "-", minutos: m ? String(m) : "-" };
 }
 
-/** Datos de un formato, o null si el trámite no lo admite. */
+/**
+ * Controles de un permiso: uno solo con el rango del trámite o, si salta días
+ * sin turno, uno por tramo de días seguidos (ver `tramosDelPermiso`). Vacío si
+ * el trámite no admite el formato.
+ */
 export function datosControlLicencia(
   t: TramitePersonal,
   empleado: { nombre: string; codigoMarcacion?: string | null },
   emision: Date,
-): DatosControlLicencia | null {
+  tramos?: TramoLicencia[] | null,
+): DatosControlLicencia[] {
   const formato = FORMATO_POR_CATEGORIA[t.categoria];
   const inicio = toDate(t.fechaInicio);
   const fin = toDate(t.fechaFin);
-  if (!formato || !inicio || !fin) return null;
-  return {
+  if (!formato || !inicio || !fin) return [];
+  const partes = tramos?.length ? tramos : [{ inicio, fin, horas: t.horas }];
+  return partes.map((p) => ({
     codigo: (empleado.codigoMarcacion ?? "").trim().toUpperCase(),
     dependencia: DEPENDENCIA_LICENCIA,
     nombre: empleado.nombre.trim().toLocaleUpperCase("es"),
     conSueldo: formato.conSueldo,
-    ...tiempoTotalLicencia(t.horas, inicio, fin),
-    fechaInicio: fechaCortaLicencia(inicio),
-    horaInicio: horaLicencia(inicio),
-    fechaFin: fechaCortaLicencia(fin),
-    horaFin: horaLicencia(fin),
+    ...tiempoTotalLicencia(p.horas, p.inicio, p.fin),
+    fechaInicio: fechaCortaLicencia(p.inicio),
+    horaInicio: horaLicencia(p.inicio),
+    fechaFin: fechaCortaLicencia(p.fin),
+    horaFin: horaLicencia(p.fin),
     motivo: formato.motivo,
     emision: fechaLargaLicencia(emision),
-  };
+  }));
 }
