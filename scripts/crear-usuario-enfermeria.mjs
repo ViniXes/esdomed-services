@@ -81,7 +81,7 @@ async function main() {
   // ── Crear en Firebase Auth ──
   let userRecord;
   try {
-    userRecord = await authAdmin.createUser({ email: EMAIL, password: PASSWORD, displayName: NOMBRE });
+    userRecord = await authAdmin.createUser({ email: EMAIL, password: PASSWORD, displayName: NOMBRE, emailVerified: true });
   } catch (err) {
     if (err?.code === "auth/email-already-exists") {
       console.error(`\n❌ Ya existe una cuenta con el correo ${EMAIL}. Aborto.\n`);

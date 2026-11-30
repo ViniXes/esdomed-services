@@ -77,6 +77,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ui
   const { uid } = await params;
   const body = await req.json();
 
+  // Reiniciar la verificación en 2 pasos (celular perdido o cambiado): quita
+  // los factores en Auth y deja constancia de quién lo hizo. La persona vuelve
+  // a entrar solo con contraseña y la activa de nuevo desde Mi perfil.
+  if (body.reiniciar2fa === true) {
+    await adminAuth.updateUser(uid, { multiFactor: { enrolledFactors: null } });
+    await adminDb.collection("usuarios").doc(uid).update({
+      segundoFactorReiniciado: {
+        porId: caller!.uid,
+        porNombre: caller!.nombre,
+        en: FieldValue.serverTimestamp(),
+      },
+    });
+    return NextResponse.json({ ok: true });
+  }
+
   if (body.resetPassword === true) {
     await adminAuth.updateUser(uid, { password: DEFAULT_TEST_PASSWORD });
     return NextResponse.json({ ok: true });
@@ -126,7 +141,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ui
   }
 
   const update: Record<string, unknown> = {};
-  const authUpdate: { email?: string; displayName?: string } = {};
+  const authUpdate: { email?: string; displayName?: string; emailVerified?: boolean } = {};
 
   if ("nombre" in body) {
     const nombre = String(body.nombre ?? "").trim();
@@ -140,6 +155,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ui
     if (!email) return NextResponse.json({ error: "El correo es requerido" }, { status: 400 });
     update.email = email;
     authUpdate.email = email;
+    // El admin responde por el correo; sin esto se perdería la posibilidad de
+    // activar la verificación en 2 pasos (TOTP exige correo verificado).
+    authUpdate.emailVerified = true;
   }
 
   if ("username" in body) {

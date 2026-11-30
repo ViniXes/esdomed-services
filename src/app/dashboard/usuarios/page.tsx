@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "
 import Link from "next/link";
 import { useAuth } from "@/contexts/AuthContext";
 import { TipoBajaUsuario, TipoMedicoCuidadosCriticos, UserProfile, UserRole } from "@/types";
-import { Check, ChevronDown, ChevronLeft, ChevronRight, KeyRound, Pencil, Search, Trash2, UserCheck, UserMinus, UserPlus, Users, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, KeyRound, Pencil, Search, ShieldCheck, ShieldOff, Trash2, UserCheck, UserMinus, UserPlus, Users, X } from "lucide-react";
 
 const PAGE_SIZE = 10;
 import { useServicios } from "@/contexts/ServiciosContext";
@@ -457,6 +457,28 @@ export default function DashboardUsuariosPage() {
       alert(`Clave restablecida a ${DEFAULT_PASSWORD}`);
     }
     setResettingUid(null);
+  };
+
+  // Reiniciar la verificación en 2 pasos (celular perdido o cambiado): quita el
+  // factor en Auth; la persona entra solo con contraseña y la activa de nuevo.
+  const [reiniciando2fa, setReiniciando2fa] = useState<string | null>(null);
+  const handleReiniciar2fa = async (u: UserProfile) => {
+    if (!confirm(`¿Reiniciar la verificación en 2 pasos de ${u.nombre}?
+
+Podrá entrar solo con su contraseña y volver a activarla desde Mi perfil.`)) return;
+    setReiniciando2fa(u.uid);
+    setError("");
+    const res = await fetch(`/api/usuarios/${u.uid}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${await getToken()}` },
+      body: JSON.stringify({ reiniciar2fa: true }),
+    });
+    if (!res.ok) {
+      setError((await res.json().catch(() => ({}))).error ?? "No se pudo reiniciar la verificación en 2 pasos");
+    } else {
+      setUsuarios((prev) => prev.map((x) => (x.uid === u.uid ? { ...x, segundoFactor: false } : x)));
+    }
+    setReiniciando2fa(null);
   };
 
   // Dar de baja / reactivar. La baja deshabilita el acceso y conserva todo el
@@ -944,6 +966,13 @@ export default function DashboardUsuariosPage() {
                     {u.username && (
                       <p className="text-xs text-blue-500 dark:text-blue-400 mt-0.5 font-mono">@{u.username}</p>
                     )}
+                    {u.segundoFactor && (
+                      <span className="mt-1 inline-flex items-center gap-1 rounded-full border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300"
+                        title="Tiene activa la verificación en 2 pasos">
+                        <ShieldCheck size={11} />
+                        2 pasos
+                      </span>
+                    )}
                     {u.activo === false && (
                       <p className="mt-1 flex flex-wrap items-center gap-1.5">
                         <span
@@ -987,6 +1016,14 @@ export default function DashboardUsuariosPage() {
                         className="p-1 text-slate-400 hover:text-amber-500 dark:hover:text-amber-400 disabled:opacity-40 transition-colors">
                         <KeyRound size={15} />
                       </button>
+                      {u.segundoFactor && (
+                        <button onClick={() => handleReiniciar2fa(u)} disabled={reiniciando2fa === u.uid}
+                          title="Reiniciar verificación en 2 pasos (celular perdido o cambiado)"
+                          aria-label="Reiniciar verificación en 2 pasos"
+                          className="p-1 text-slate-400 hover:text-amber-500 dark:hover:text-amber-400 disabled:opacity-40 transition-colors">
+                          <ShieldOff size={15} />
+                        </button>
+                      )}
                       {u.activo === false ? (
                         <button onClick={() => abrirBaja("reactivar", u)}
                           title="Reactivar usuario (vuelve a poder iniciar sesión)"

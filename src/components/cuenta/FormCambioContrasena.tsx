@@ -2,6 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { CampoCodigo } from "@/components/cuenta/CampoCodigo";
+import { codigoCompleto, mensajeError2FA, tiene2FA } from "@/lib/segundoFactor";
 
 const INPUT =
   "w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600";
@@ -11,7 +13,11 @@ const INPUT =
  * (cuentas compartidas, que no tienen Mi perfil) y la sección de Mi perfil.
  */
 export function FormCambioContrasena({ onCancel }: { onCancel?: () => void }) {
-  const { changePassword } = useAuth();
+  const { user, changePassword } = useAuth();
+  // Con la verificación en 2 pasos activa, Firebase pide también el código
+  // para reautenticar antes de cambiar la contraseña.
+  const con2FA = tiene2FA(user);
+  const [codigo, setCodigo] = useState("");
   const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");
   const [confirmar, setConfirmar] = useState("");
@@ -26,14 +32,16 @@ export function FormCambioContrasena({ onCancel }: { onCancel?: () => void }) {
     if (nueva.length < 6) { setError("La nueva contraseña debe tener al menos 6 caracteres."); return; }
     if (nueva !== confirmar) { setError("La confirmación no coincide."); return; }
     if (nueva === actual) { setError("La nueva contraseña debe ser distinta de la actual."); return; }
+    if (con2FA && !codigoCompleto(codigo)) { setError("Escribe el código de 6 dígitos de tu app de autenticación."); return; }
 
     setGuardando(true);
     try {
-      await changePassword(actual, nueva);
+      await changePassword(actual, nueva, con2FA ? codigo : undefined);
       setMensaje("Contraseña actualizada correctamente.");
       setActual("");
       setNueva("");
       setConfirmar("");
+      setCodigo("");
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/invalid-login-credentials") {
@@ -42,6 +50,8 @@ export function FormCambioContrasena({ onCancel }: { onCancel?: () => void }) {
         setError("La nueva contraseña debe tener al menos 6 caracteres.");
       } else if (code === "auth/too-many-requests") {
         setError("Demasiados intentos. Espera unos minutos y vuelve a intentar.");
+      } else if (code?.startsWith("esdomed/") || code === "auth/invalid-verification-code" || code === "auth/missing-code") {
+        setError(mensajeError2FA(err));
       } else {
         setError("No se pudo cambiar la contraseña. Intenta de nuevo.");
       }
@@ -67,6 +77,9 @@ export function FormCambioContrasena({ onCancel }: { onCancel?: () => void }) {
         <input id="pw-confirmar" type="password" value={confirmar} onChange={(e) => setConfirmar(e.target.value)}
           required minLength={6} autoComplete="new-password" className={INPUT} />
       </div>
+      {con2FA && (
+        <CampoCodigo id="pw-codigo" valor={codigo} onChange={setCodigo} etiqueta="Código de tu app de autenticación" />
+      )}
 
       {error && (
         <p role="alert" className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">{error}</p>

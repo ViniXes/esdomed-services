@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Camera, KeyRound, Mail, Moon, Palette, Sun, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, KeyRound, Mail, Moon, Palette, ShieldCheck, Sun, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -11,6 +11,7 @@ import { Avatar } from "@/components/cuenta/Avatar";
 import { SeccionFoto } from "@/components/cuenta/SeccionFoto";
 import { SeccionCorreo } from "@/components/cuenta/SeccionCorreo";
 import { FormCambioContrasena } from "@/components/cuenta/FormCambioContrasena";
+import { SeccionSegundoFactor } from "@/components/cuenta/SeccionSegundoFactor";
 import { etiquetaRol, puedeTenerPerfil, rutaInicio, servicioOArea } from "@/lib/cuenta";
 
 // Mi perfil: la cuenta de cada persona (datos, foto, correo personal,
@@ -58,6 +59,27 @@ export default function MiPerfilPage() {
 
   const permitido = puedeTenerPerfil(profile);
   const inicio = rutaInicio(profile?.role);
+
+  // ?2fa=obligatoria: llega desde SegundoFactorGate (rol que la exige).
+  const [obligatoria, setObligatoria] = useState(false);
+  useEffect(() => {
+    try {
+      // Lectura post-montaje de la URL (sin useSearchParams, que exigiría Suspense).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setObligatoria(new URLSearchParams(window.location.search).get("2fa") === "obligatoria");
+    } catch { /* noop */ }
+  }, []);
+
+  const listo = !loading && !!user && !!profile && permitido;
+  // Con #seguridad (u otra sección) en la URL, se baja hasta ella cuando ya
+  // se pintó (al cargar, la página todavía muestra el indicador de carga).
+  useEffect(() => {
+    if (!listo || !window.location.hash) return;
+    const t = window.setTimeout(() => {
+      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [listo]);
 
   useEffect(() => {
     if (loading) return;
@@ -126,6 +148,11 @@ export default function MiPerfilPage() {
           <div className="max-w-sm">
             <FormCambioContrasena />
           </div>
+        </Seccion>
+
+        <Seccion id="seguridad" icon={ShieldCheck} titulo="Verificación en 2 pasos"
+          descripcion="Un código de tu celular, además de la contraseña, para entrar al sistema.">
+          <SeccionSegundoFactor obligatoria={obligatoria} />
         </Seccion>
 
         <Seccion id="apariencia" icon={Palette} titulo="Apariencia"

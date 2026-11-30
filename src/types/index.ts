@@ -37,6 +37,11 @@ export interface UserProfile {
   // Lo escribe /api/cuenta/sincronizar-correo cuando la persona confirma un
   // correo nuevo (el de Auth manda; `email` se iguala a él).
   correoActualizadoEn?: Date;
+  // Último reinicio de la verificación en 2 pasos hecho por el admin (lo
+  // escribe PATCH /api/usuarios/{uid} con { reiniciar2fa: true }).
+  segundoFactorReiniciado?: { porId: string; porNombre: string; en: Date };
+  // Solo en la lista de /api/usuarios (sale de Auth, no del documento).
+  segundoFactor?: boolean;
   // Solo rol consulta_externa: estación de enfermería que atiende la cuenta
   // ("hematologia" | "oncologia" | "cardiologia" | "infectologia"; ver lib/consultaExterna/especialidades).
   estacionCE?: "hematologia" | "oncologia" | "cardiologia" | "infectologia";
