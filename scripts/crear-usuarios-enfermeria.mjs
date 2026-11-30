@@ -110,7 +110,7 @@ async function main() {
     if (!dup.empty) { saltados.push(p); continue; }
     let rec;
     try {
-      rec = await authAdmin.createUser({ email: p.email, password: PASSWORD, displayName: p.nombre });
+      rec = await authAdmin.createUser({ email: p.email, password: PASSWORD, displayName: p.nombre, emailVerified: true });
     } catch (err) {
       if (err?.code === "auth/email-already-exists") {
         rec = await authAdmin.getUserByEmail(p.email);

@@ -6,6 +6,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { ServiciosProvider } from "@/contexts/ServiciosContext";
 import { TerminosGate } from "@/components/TerminosGate";
+import { SegundoFactorGate } from "@/components/SegundoFactorGate";
 import { PwaRegister } from "@/components/PwaRegister";
 import { SincronizacionSisProvider } from "@/contexts/SincronizacionSisContext";
 
@@ -66,6 +67,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <ServiciosProvider>{children}</ServiciosProvider>
             </SincronizacionSisProvider>
             <TerminosGate />
+            <SegundoFactorGate />
           </AuthProvider>
         </ThemeProvider>
         <PwaRegister />

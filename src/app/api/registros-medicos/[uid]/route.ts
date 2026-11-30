@@ -61,7 +61,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ uid
   }
   const p = pendSnap.data()!;
 
-  await adminAuth.updateUser(uid, { disabled: false });
+  // emailVerified: necesario para que pueda activar la verificación en 2 pasos.
+  await adminAuth.updateUser(uid, { disabled: false, emailVerified: true });
 
   await adminDb.collection("usuarios").doc(uid).set({
     nombre: p.nombre,

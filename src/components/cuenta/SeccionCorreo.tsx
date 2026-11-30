@@ -1,15 +1,13 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  EmailAuthProvider,
-  reauthenticateWithCredential,
-  verifyBeforeUpdateEmail,
-} from "firebase/auth";
+import { verifyBeforeUpdateEmail } from "firebase/auth";
 import { MailCheck, Mail } from "lucide-react";
 import { auth } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { esCorreoInterno, normalizarCorreo, validarCorreoPersonal } from "@/lib/cuenta";
+import { CampoCodigo } from "@/components/cuenta/CampoCodigo";
+import { codigoCompleto, mensajeError2FA, reautenticar, tiene2FA } from "@/lib/segundoFactor";
 
 const INPUT =
   "w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-600";
@@ -34,8 +32,10 @@ function mensajeError(err: unknown): string {
       return "Sin conexión. Revisa la red e intenta de nuevo.";
     case "auth/operation-not-allowed":
       return "El cambio de correo no está habilitado en el sistema. Avisa al administrador.";
-    case "auth/multi-factor-auth-required":
-      return "Tu cuenta pide la verificación en 2 pasos: usa la sección de seguridad.";
+    case "auth/invalid-verification-code":
+    case "auth/missing-code":
+    case "esdomed/requiere-codigo":
+      return mensajeError2FA(err);
     default:
       return "No se pudo enviar el enlace de verificación. Intenta de nuevo.";
   }
@@ -53,6 +53,8 @@ export function SeccionCorreo() {
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState("");
   const [pendiente, setPendiente] = useState<string | null>(null);
+  const [codigo, setCodigo] = useState("");
+  const con2FA = tiene2FA(user);
 
   const actual = user?.email ?? profile?.email ?? "";
 
@@ -80,6 +82,7 @@ export function SeccionCorreo() {
     const invalido = validarCorreoPersonal(nuevo, actual);
     if (invalido) { setError(invalido); return; }
     if (!user.email) { setError("No se pudo validar tu sesión. Vuelve a iniciar sesión."); return; }
+    if (con2FA && !codigoCompleto(codigo)) { setError("Escribe el código de 6 dígitos de tu app de autenticación."); return; }
 
     setEnviando(true);
     try {
@@ -93,8 +96,9 @@ export function SeccionCorreo() {
       if (!disp.disponible) { setError(disp.error ?? "No se pudo revisar el correo. Intenta de nuevo."); return; }
 
       // Cambiar el correo exige un inicio de sesión reciente: se pide siempre
-      // la contraseña para no fallar con auth/requires-recent-login.
-      await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, contrasena));
+      // la contraseña (y el código, con 2FA) para no fallar con
+      // auth/requires-recent-login.
+      await reautenticar(auth, user, contrasena, con2FA ? codigo : undefined);
 
       auth.languageCode = "es";
       try {
@@ -109,6 +113,7 @@ export function SeccionCorreo() {
       setPendiente(nuevo);
       setCorreo("");
       setContrasena("");
+      setCodigo("");
     } catch (err) {
       setError(mensajeError(err));
     } finally {
@@ -163,6 +168,11 @@ export function SeccionCorreo() {
               required autoComplete="current-password" className={INPUT} />
           </div>
         </div>
+        {con2FA && (
+          <div className="sm:w-1/2 sm:pr-2">
+            <CampoCodigo id="correo-codigo" valor={codigo} onChange={setCodigo} etiqueta="Código de tu app de autenticación" />
+          </div>
+        )}
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {profile.username
             ? <>Después podrás entrar con tu usuario <strong className="font-mono font-semibold">@{profile.username}</strong>, como siempre, o con el correo nuevo.</>

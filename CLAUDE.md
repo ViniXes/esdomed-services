@@ -160,6 +160,16 @@ Página propia, fuera de los portales, para que se llegue igual desde cualquier 
 - **Correo**: `verifyBeforeUpdateEmail` tras reautenticar con la contraseña; el correo de Auth cambia solo al abrir el enlace. El de Auth manda: `AuthContext` llama `/api/cuenta/sincronizar-correo` si `usuarios/{uid}.email` difiere, y `/api/auth/resolve-username` toma el correo de `adminAuth.getUser()`, así el login por usuario no se rompe. `/api/cuenta/correo-disponible` avisa si otra cuenta ya lo usa. No se aceptan correos `.local`.
 - **Reglas**: la persona solo escribe en su propio documento `terminosAceptados`, `terminosSimmowAceptados`, `fotoUrl` (URL de firebasestorage) y `preferencias`; nunca `role`, `activo`, `email`, etc. Storage `avatares/{uid}`: lo leen sesiones no anónimas y solo el dueño sube imagen JPG/PNG/WEBP de menos de 1 MB.
 
+### Verificación en 2 pasos (TOTP, fase 1: opcional)
+
+TOTP de Firebase Identity Platform; lógica en `src/lib/segundoFactor.ts`. Cada persona la activa o quita en Mi perfil (sección `#seguridad`, `SeccionSegundoFactor`): contraseña → QR (dependencia `qrcode`) o clave escrita a mano → primer código. El login, ante `auth/multi-factor-auth-required`, pide el código de 6 dígitos (se verifica solo al completarlo). Cambiar contraseña o correo con 2FA activa pide también el código (`reautenticar()`).
+
+- **Quién**: las mismas cuentas que tienen Mi perfil (`puedeUsar2FA()` = `puedeTenerPerfil()`); nunca anónimas, genéricas, pantalla ni speaker.
+- **Correo verificado**: Firebase lo exige para enrolar. Toda cuenta creada o aprobada por el admin (`api/usuarios`, `registros-medicos`, scripts `crear-usuario*`) y todo cambio de correo hecho por el admin lleva `emailVerified: true`. Las cuentas viejas se marcan con `scripts/preparar-2fa.mjs` (que además habilita TOTP en el proyecto; requiere Identity Platform activado).
+- **Admin**: Usuarios muestra "2 pasos" (dato de Auth, `segundoFactor` en la lista) y el botón de reinicio (`PATCH { reiniciar2fa: true }`, deja `segundoFactorReiniciado{porId, porNombre, en}`).
+- **Obligatoria por rol (fases siguientes)**: agregar el rol a `ROLES_QUE_EXIGEN_2FA` (hoy vacía). `SegundoFactorGate` (layout raíz) manda a `/mi-perfil?2fa=obligatoria#seguridad` a quien la deba y no la tenga. Las reglas de Firestore no cambian.
+- El emulador de Auth no soporta TOTP: la prueba de la lógica es `node scripts/test-segundo-factor.mjs`; el flujo completo solo se prueba contra el proyecto real.
+
 ### Creating Users
 
 Los usuarios no se registran solos — los crea el administrador directamente en Firebase Auth y luego se crea su documento en `usuarios/{uid}` con el rol correspondiente. No hay flujo de registro público.

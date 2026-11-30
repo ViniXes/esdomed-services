@@ -2,10 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import {
-  EmailAuthProvider,
   User,
   onAuthStateChanged,
-  reauthenticateWithCredential,
   signInWithEmailAndPassword,
   signOut,
   updatePassword,
@@ -13,13 +11,15 @@ import {
 import { doc, getDoc } from "@/lib/firestoreMeter";
 import { auth, db } from "@/lib/firebase";
 import { UserProfile } from "@/types";
+import { reautenticar } from "@/lib/segundoFactor";
 
 interface AuthContextType {
   user: User | null;
   profile: UserProfile | null;
   loading: boolean;
   login: (identifier: string, password: string) => Promise<void>;
-  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** Con la verificación en 2 pasos activa pide también el código (si falta, lanza `esdomed/requiere-codigo`). */
+  changePassword: (currentPassword: string, newPassword: string, codigo?: string) => Promise<void>;
   logout: () => Promise<void>;
   /** Aplica en memoria un cambio ya guardado del propio perfil (foto, correo…). */
   actualizarPerfilLocal: (cambios: Partial<UserProfile>) => void;
@@ -168,10 +168,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await signInWithEmailAndPassword(auth, email, password);
   };
 
-  const changePassword = async (currentPassword: string, newPassword: string) => {
+  const changePassword = async (currentPassword: string, newPassword: string, codigo?: string) => {
     if (!user?.email) throw new Error("No se pudo validar tu sesion.");
-    const credential = EmailAuthProvider.credential(user.email, currentPassword);
-    await reauthenticateWithCredential(user, credential);
+    await reautenticar(auth, user, currentPassword, codigo);
     await updatePassword(user, newPassword);
   };
 

@@ -4,7 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { Clock, AlertTriangle } from "lucide-react";
+import { Clock, AlertTriangle, ShieldCheck, ArrowLeft } from "lucide-react";
+import type { MultiFactorResolver } from "firebase/auth";
+import { auth } from "@/lib/firebase";
+import { CampoCodigo } from "@/components/cuenta/CampoCodigo";
+import { codigoCompleto, completarSegundoPaso, mensajeError2FA, pistaTotp, resolverSegundoPaso } from "@/lib/segundoFactor";
 import { useAuth } from "@/contexts/AuthContext";
 import { rutaInicio } from "@/lib/cuenta";
 
@@ -31,6 +35,10 @@ export default function LoginPage() {
   const [avisoInactividad, setAvisoInactividad] = useState(false);
   const [avisoBaja, setAvisoBaja] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Segundo paso (verificación en 2 pasos): la contraseña ya fue aceptada y
+  // falta el código de la app de autenticación.
+  const [resolver, setResolver] = useState<MultiFactorResolver | null>(null);
+  const [codigo, setCodigo] = useState("");
 
   // Aviso de sesión cerrada por inactividad o por baja del usuario (marca
   // dejada por AuthContext).
@@ -63,6 +71,17 @@ export default function LoginPage() {
     try {
       await login(identifier, password);
     } catch (err) {
+      const r = resolverSegundoPaso(auth, err);
+      if (r) {
+        if (pistaTotp(r)) {
+          setResolver(r);
+          setCodigo("");
+          setPassword("");
+        } else {
+          setError("Tu cuenta pide un método de verificación que este sistema no ofrece. Contacta al administrador.");
+        }
+        return;
+      }
       // Cuenta deshabilitada en Auth (usuario dado de baja): mensaje propio,
       // no "credenciales incorrectas".
       const code = (err as { code?: string } | null)?.code;
@@ -74,6 +93,32 @@ export default function LoginPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const verificarCodigo = async (valor: string) => {
+    if (!resolver || submitting || !codigoCompleto(valor)) return;
+    setError("");
+    setSubmitting(true);
+    try {
+      await completarSegundoPaso(resolver, valor);
+      // onAuthStateChanged carga el perfil y el efecto de arriba redirige.
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      // La sesión del segundo paso venció: hay que volver a la contraseña.
+      if (code === "auth/totp-challenge-timeout" || code === "auth/invalid-multi-factor-session" || code === "auth/missing-multi-factor-session") {
+        setResolver(null);
+      }
+      setError(mensajeError2FA(err));
+      setCodigo("");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const cambiarCodigo = (valor: string) => {
+    setCodigo(valor);
+    // Al completar los 6 dígitos se verifica solo (lo habitual al pegarlo).
+    if (codigoCompleto(valor)) void verificarCodigo(valor);
   };
 
   return (
@@ -130,6 +175,44 @@ export default function LoginPage() {
             </div>
           )}
 
+          {resolver ? (
+            <form
+              onSubmit={(e) => { e.preventDefault(); void verificarCodigo(codigo); }}
+              className="space-y-4"
+            >
+              <div className="flex items-start gap-3 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-3 text-sm text-slate-700 dark:border-cyan-900 dark:bg-cyan-950/40 dark:text-slate-200">
+                <ShieldCheck size={18} className="mt-0.5 flex-shrink-0 text-cyan-700 dark:text-cyan-300" />
+                <p>
+                  <span className="font-semibold">Verificación en 2 pasos.</span> Abre tu app de autenticación y escribe el código de <span className="whitespace-nowrap">ESDOMED HNES</span>.
+                </p>
+              </div>
+              <CampoCodigo id="login-codigo" valor={codigo} onChange={cambiarCodigo} etiqueta="Código de 6 dígitos" autoFocus grande />
+
+              {error && (
+                <div role="alert" className="flex items-start gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-900 rounded-xl px-3 py-2.5">
+                  <AlertTriangle size={15} className="mt-0.5 flex-shrink-0" /> {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={submitting || !codigoCompleto(codigo)}
+                className="w-full bg-blue-800 hover:bg-blue-700 text-white py-2.5 rounded-xl text-sm font-semibold shadow-sm shadow-blue-900/20 disabled:opacity-50 transition-all active:scale-[0.98]"
+              >
+                {submitting ? "Verificando..." : "Verificar"}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setResolver(null); setCodigo(""); setError(""); }}
+                className="flex w-full items-center justify-center gap-1.5 text-xs font-medium text-slate-500 hover:text-blue-700 dark:hover:text-cyan-300"
+              >
+                <ArrowLeft size={13} /> Volver a usuario y contraseña
+              </button>
+              <p className="text-center text-xs text-slate-500">
+                ¿Perdiste o cambiaste de celular? Pide al administrador que reinicie tu verificación en 2 pasos.
+              </p>
+            </form>
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-500 mb-1.5 uppercase tracking-wide">
@@ -164,7 +247,7 @@ export default function LoginPage() {
             </div>
 
             {error && (
-              <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-900 rounded-xl px-3 py-2.5">
+              <div role="alert" className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-900 rounded-xl px-3 py-2.5">
                 <AlertTriangle size={15} className="flex-shrink-0" /> {error}
               </div>
             )}
@@ -177,6 +260,7 @@ export default function LoginPage() {
               {submitting ? "Verificando..." : "Ingresar"}
             </button>
           </form>
+          )}
 
           <p className="mt-6 pt-5 border-t border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
             ¿Eres médico y no tienes cuenta?{" "}

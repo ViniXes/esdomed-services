@@ -84,7 +84,18 @@ export async function GET(req: NextRequest) {
       ? await adminDb.collection("usuarios").where("role", "==", filtroRol).get()
       : await adminDb.collection("usuarios").orderBy("nombre").get();
 
-  const usuarios = snap.docs.map((d) => ({ uid: d.id, ...d.data() } as { uid: string; nombre?: string }));
+  const usuarios = snap.docs.map((d) => ({ uid: d.id, ...d.data() } as { uid: string; nombre?: string; segundoFactor?: boolean }));
+
+  // ¿Tiene activa la verificación en 2 pasos? Vive en Auth, no en el
+  // documento: se consulta de a 100 cuentas (límite de getUsers).
+  const conFactor = new Set<string>();
+  for (let i = 0; i < usuarios.length; i += 100) {
+    try {
+      const { users } = await adminAuth.getUsers(usuarios.slice(i, i + 100).map((u) => ({ uid: u.uid })));
+      for (const u of users) if ((u.multiFactor?.enrolledFactors.length ?? 0) > 0) conFactor.add(u.uid);
+    } catch { /* sin el dato, la lista sale igual */ }
+  }
+  for (const u of usuarios) u.segundoFactor = conFactor.has(u.uid);
   if (filtroRol && filtroRol !== "todos") {
     usuarios.sort((a, b) => String(a.nombre ?? "").localeCompare(String(b.nombre ?? "")));
   }
@@ -128,7 +139,10 @@ export async function POST(req: NextRequest) {
   // Lo devolvemos como 409 con un código que el cliente usa para abrir el modal.
   let userRecord;
   try {
-    userRecord = await adminAuth.createUser({ email, password, displayName: nombre });
+    // emailVerified: el admin responde por el correo (muchos son internos,
+    // @*.local); Firebase exige un correo verificado para activar la
+    // verificación en 2 pasos (TOTP).
+    userRecord = await adminAuth.createUser({ email, password, displayName: nombre, emailVerified: true });
   } catch (err) {
     const code = (err as { code?: string })?.code;
     if (code === "auth/email-already-exists") {
