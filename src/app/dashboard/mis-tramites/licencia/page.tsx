@@ -4,9 +4,10 @@
 // (A.1 con goce, A.2 sin goce, A.4 compensatorio). Lo abre el empleado desde
 // Mis trámites y el admin desde Gestión de trámites. Solo imprime: no registra
 // nada. Un permiso que salta días sin turno sale en un control por tramo de
-// días seguidos (tramosLicencia.ts), con los días sacados del plan.
+// días seguidos (tramosLicencia.ts), con los días sacados del plan; un tramo
+// de días completos de 8 horas va en días, sin horas salvo que se marquen.
 // Lecturas: 1 por trámite + 1 por empleado distinto + 1 por mes del plan que
-// toquen los permisos de más de un turno.
+// toquen los permisos.
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -17,8 +18,8 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import type { PlanTrabajo, TramitePersonal, UserProfile } from "@/types";
 import { filaDeUsuario } from "@/lib/esdomed/plan";
-import { admiteControlLicencia, datosControlLicencia, type DatosControlLicencia } from "@/lib/tramites/controlLicencia";
-import { periodosParaTramos, tramosDelPermiso } from "@/lib/tramites/tramosLicencia";
+import { admiteControlLicencia, datosControlLicencia } from "@/lib/tramites/controlLicencia";
+import { periodosParaTramos, tramosDelPermiso, type TramoLicencia } from "@/lib/tramites/tramosLicencia";
 import { ControlLicenciaPrintLayout } from "@/components/tramites/ControlLicenciaPrintLayout";
 
 // `useSearchParams` obliga a un límite de Suspense en el App Router.
@@ -46,9 +47,11 @@ function ControlLicenciaVista() {
   // El admin llega desde Gestión de trámites; el empleado, desde los suyos.
   const volver = searchParams.get("desde") === "gestion" ? "/dashboard/aprobacion-tramites" : "/dashboard/mis-tramites";
 
-  const [licencias, setLicencias] = useState<DatosControlLicencia[] | null>(null);
-  // Permisos que salieron partidos en tramos (para avisarlo arriba de la hoja).
-  const [partidos, setPartidos] = useState(0);
+  // Lo leído de Firestore; los controles se arman abajo según `incluirHoras`.
+  const [permisos, setPermisos] = useState<{ t: TramitePersonal; empleado: { nombre: string; codigoMarcacion?: string }; tramos: TramoLicencia[] | null }[] | null>(null);
+  const [emision] = useState(() => new Date());
+  // Los días completos van sin hora de inicio ni fin, salvo que se pidan.
+  const [incluirHoras, setIncluirHoras] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -89,9 +92,7 @@ function ControlLicenciaVista() {
         }),
       );
 
-      const hoy = new Date();
-      let enTramos = 0;
-      const datos = tramites.flatMap((t) => {
+      const leidos = tramites.map((t) => {
         const empleado = empleados.get(t.empleadoId) ?? { uid: t.empleadoId, nombre: t.empleadoNombre };
         const filas = Object.fromEntries(
           periodosParaTramos(t).map((p) => {
@@ -99,14 +100,9 @@ function ControlLicenciaVista() {
             return [p, plan ? filaDeUsuario(plan, empleado) : undefined];
           }),
         );
-        const tramos = tramosDelPermiso(t, filas);
-        if (tramos) enTramos++;
-        return datosControlLicencia(t, empleado, hoy, tramos);
+        return { t, empleado, tramos: tramosDelPermiso(t, filas) };
       });
-      if (!cancelado) {
-        setPartidos(enTramos);
-        setLicencias(datos);
-      }
+      if (!cancelado) setPermisos(leidos);
     })().catch((e) => {
       if (!cancelado) setError(`No se pudo armar el formato: ${e instanceof Error ? e.message : "error"}`);
     });
@@ -114,6 +110,14 @@ function ControlLicenciaVista() {
       cancelado = true;
     };
   }, [profile, ids]);
+
+  const licencias = useMemo(
+    () => permisos?.flatMap((p) => datosControlLicencia(p.t, p.empleado, emision, p.tramos, { incluirHoras })) ?? null,
+    [permisos, emision, incluirHoras],
+  );
+  // Permisos que salieron partidos en tramos y si alguno va en días (para avisarlo arriba de la hoja).
+  const partidos = permisos?.filter((p) => (p.tramos?.length ?? 0) > 1).length ?? 0;
+  const hayDias = !!licencias?.some((l) => l.enDias);
 
   if (error || (licencias && licencias.length === 0)) {
     return (
@@ -146,17 +150,31 @@ function ControlLicenciaVista() {
             <ArrowLeft size={15} />
             Volver
           </button>
-          <button
-            onClick={() => window.print()}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
-          >
-            <Printer size={14} />
-            Imprimir / Guardar PDF
-          </button>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {hayDias && (
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={incluirHoras}
+                  onChange={(e) => setIncluirHoras(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 dark:border-slate-600 dark:bg-slate-800"
+                />
+                Incluir hora de inicio y fin
+              </label>
+            )}
+            <button
+              onClick={() => window.print()}
+              className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
+            >
+              <Printer size={14} />
+              Imprimir / Guardar PDF
+            </button>
+          </div>
         </div>
         <p className="mx-auto max-w-5xl px-4 pb-3 text-xs text-slate-500 dark:text-slate-400">
           {licencias.length === 1 ? "Un control" : `${licencias.length} controles, dos por hoja`}, cada uno con su copia para Recurso Humanos y para jefatura.
-          {partidos > 0 && " El permiso salta días sin turno, así que va en un control por cada tramo de días seguidos; entre todos suman el tiempo aprobado."}{" "}
+          {partidos > 0 && " El permiso salta días sin turno, así que va en un control por cada tramo de días seguidos; entre todos suman el tiempo aprobado."}
+          {hayDias && " Los días completos de 8 horas van en días y sin hora de inicio ni fin; marca la casilla si quieres incluirlas."}{" "}
           Fírmalos, pide la firma de tu jefe inmediato y llévalos a RRHH.
         </p>
       </div>
