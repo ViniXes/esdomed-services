@@ -96,6 +96,16 @@ service cloud.firestore {
     // ─── Usuarios ────────────────────────────────────────────────────────────
     // Cualquier usuario autenticado puede leer perfiles (necesario para
     // selects de personal y para que las reglas lean el rol).
+    // Mi perfil: la foto es la URL de descarga de avatares/{uid} en Storage
+    // (o se quita) y las preferencias son un mapa pequeño.
+    function personalizacionValida() {
+      let d = request.resource.data;
+      return (!('fotoUrl' in d) || (d.fotoUrl is string && d.fotoUrl.size() < 2048
+                && (d.fotoUrl.matches('^https://firebasestorage[.]googleapis[.]com/.*')
+                    || d.fotoUrl.matches('^http://(localhost|127[.]0[.]0[.]1):9199/.*'))))
+        && (!('preferencias' in d) || (d.preferencias is map && d.preferencias.size() <= 10));
+    }
+
     match /usuarios/{userId} {
       // Sesiones anónimas: solo pueden intentar leer su propio doc (no existe),
       // necesario para que el AuthContext resuelva "sin perfil" sin error. La
@@ -104,11 +114,13 @@ service cloud.firestore {
       allow create: if isAdmin();
       // El admin puede actualizar cualquier campo. Además, cada usuario puede
       // registrar SOLO su propia aceptación de términos (generales y/o los
-      // específicos de la herramienta SIMMOW).
+      // específicos de la herramienta SIMMOW) y su personalización de Mi perfil
+      // (fotoUrl, preferencias). Nunca role, activo, generico, email, etc.
       allow update: if isAdmin()
-        || (isAuth() && uid() == userId
+        || (isRealUser() && uid() == userId
             && request.resource.data.diff(resource.data).affectedKeys()
-                .hasOnly(['terminosAceptados', 'terminosSimmowAceptados']));
+                .hasOnly(['terminosAceptados', 'terminosSimmowAceptados', 'fotoUrl', 'preferencias'])
+            && personalizacionValida());
       allow delete: if isAdmin();
     }
 

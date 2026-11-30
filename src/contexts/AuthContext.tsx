@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import {
   EmailAuthProvider,
   User,
@@ -21,6 +21,8 @@ interface AuthContextType {
   login: (identifier: string, password: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
+  /** Aplica en memoria un cambio ya guardado del propio perfil (foto, correo…). */
+  actualizarPerfilLocal: (cambios: Partial<UserProfile>) => void;
 }
 
 const AuthContext = createContext<AuthContextType>({} as AuthContextType);
@@ -59,6 +61,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
     return unsubscribe;
+  }, []);
+
+  // Correo de inicio de sesión: el de Auth manda. Cuando la persona confirma
+  // un correo nuevo desde Mi perfil (verifyBeforeUpdateEmail), Auth cambia y el
+  // documento usuarios/{uid} queda con el anterior; el servidor lo iguala. Una
+  // sola vez por sesión y solo si difieren (0 llamadas en el caso normal).
+  const correoSincronizado = useRef<string | null>(null);
+  useEffect(() => {
+    if (!user || user.isAnonymous || !user.email || !profile) return;
+    const deAuth = user.email.trim().toLowerCase();
+    if (deAuth === String(profile.email ?? "").trim().toLowerCase()) return;
+    if (correoSincronizado.current === user.uid) return;
+    correoSincronizado.current = user.uid;
+    void (async () => {
+      try {
+        const res = await fetch("/api/cuenta/sincronizar-correo", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${await user.getIdToken()}` },
+        });
+        if (!res.ok) return;
+        const { email } = (await res.json()) as { email?: string };
+        if (email) setProfile((p) => (p && p.uid === user.uid ? { ...p, email } : p));
+      } catch { /* se reintenta en la próxima sesión */ }
+    })();
+  }, [user, profile]);
+
+  const actualizarPerfilLocal = useCallback((cambios: Partial<UserProfile>) => {
+    setProfile((p) => (p ? { ...p, ...cambios } : p));
   }, []);
 
   // Cierre de sesión por inactividad (2 horas). La última actividad se comparte
@@ -150,7 +180,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, profile, loading, login, changePassword, logout }}>
+    <AuthContext.Provider value={{ user, profile, loading, login, changePassword, logout, actualizarPerfilLocal }}>
       {children}
     </AuthContext.Provider>
   );

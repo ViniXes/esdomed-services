@@ -7,6 +7,21 @@ service firebase.storage {
       return request.resource.size < 20 * 1024 * 1024;
     }
 
+    // Foto de perfil (Mi perfil). Un solo archivo por persona, ya reducido en
+    // el navegador a 256 × 256 px. La ven las sesiones de personal (no las
+    // anónimas del formulario público de transporte); solo su dueño la sube,
+    // la reemplaza o la quita. Imagen de menos de 1 MB.
+    match /avatares/{userId} {
+      allow read: if request.auth != null
+                  && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow create, update: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.auth.token.firebase.sign_in_provider != 'anonymous'
+                   && request.resource.size < 1024 * 1024
+                   && request.resource.contentType.matches('image/(jpeg|png|webp)');
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     // Adjuntos de trámites de personal. Cada quien escribe (y reemplaza/elimina)
     // únicamente en su propia carpeta. La lectura queda abierta a personal
     // autenticado porque esdomed/admin revisan adjuntos de otros y los roles
