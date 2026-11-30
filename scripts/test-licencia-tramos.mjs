@@ -99,20 +99,34 @@ assert.equal(controles[0].enDias, false);
 tramos = tramosDelPermiso({ id: "t2", fechaInicio: fecha(21, 6, 30), fechaFin: fecha(23, 14, 30), horas: 24 }, { "2026-12": filaAdmin });
 assert.deepEqual(tramos.map(corta), [{ inicio: "21/12/2026 6:30 a. m.", fin: "23/12/2026 2:30 p. m.", horas: 24, dias: 3 }]);
 
-// 5. Un solo turno. Completo: 1 día. Fracción: en horas (pendiente, las horas
-//    no cuadran con el turno → rango tal cual; aprobado, el registro dice parcial).
-const unDia = { id: "t3", fechaInicio: fecha(17, 6, 30), fechaFin: fecha(17, 14, 30), horas: 8 };
-assert.deepEqual(periodosParaTramos(unDia), ["2026-12"]);
-assert.deepEqual(tramosDelPermiso(unDia, { "2026-12": filaAdmin }).map(corta), [
-  { inicio: "17/12/2026 6:30 a. m.", fin: "17/12/2026 2:30 p. m.", horas: 8, dias: 1 },
-]);
+// 5. Un solo turno (completo o fracción): no se lee el plan y va en horas, con
+//    su hora de inicio y fin ("8 horas, de 7 a 3").
+const unDia = { id: "t3", fechaInicio: fecha(17, 7), fechaFin: fecha(17, 15), horas: 8 };
+assert.deepEqual(periodosParaTramos(unDia), []);
+assert.equal(tramosDelPermiso(unDia, { "2026-12": filaAdmin }), null);
+controles = licencia.datosControlLicencia({ ...unDia, categoria: "A1_permiso_con_goce", estado: "aprobado" }, empleado, new Date(), null);
+assert.deepEqual(controles.map(resumen), [["17/12/2026", "17/12/2026", "-", "8", "-", "7:00 a. m.", "3:00 p. m."]]);
+// La casilla de las horas no cambia nada en horas.
+assert.deepEqual(
+  licencia.datosControlLicencia({ ...unDia, categoria: "A1_permiso_con_goce", estado: "aprobado" }, empleado, new Date(), null, { incluirHoras: true }).map(resumen),
+  controles.map(resumen),
+);
 const fraccion = { id: "t3b", fechaInicio: fecha(17, 6, 30), fechaFin: fecha(17, 10, 30), horas: 4 };
 assert.equal(tramosDelPermiso(fraccion, { "2026-12": filaAdmin }), null);
-const conFraccion = { ...filaAdmin, permisos: [{ dia: 17, tramiteId: "t3b", horas: 4, parcial: true, codigoTurno: "MA1" }] };
-tramos = tramosDelPermiso(fraccion, { "2026-12": conFraccion });
-assert.deepEqual(tramos.map(corta), [{ inicio: "17/12/2026 6:30 a. m.", fin: "17/12/2026 10:30 a. m.", horas: 4, dias: null }]);
-controles = licencia.datosControlLicencia({ ...fraccion, categoria: "A1_permiso_con_goce", estado: "aprobado" }, empleado, new Date(), tramos);
+controles = licencia.datosControlLicencia({ ...fraccion, categoria: "A1_permiso_con_goce", estado: "aprobado" }, empleado, new Date(), null);
 assert.deepEqual(controles.map(resumen), [["17/12/2026", "17/12/2026", "-", "4", "-", "6:30 a. m.", "10:30 a. m."]]);
+
+// 5b. Viernes 18 y lunes 21: dos controles de un día, los dos en horas.
+tramos = tramosDelPermiso({ id: "t3c", fechaInicio: fecha(18, 6, 30), fechaFin: fecha(21, 14, 30), horas: 16 }, { "2026-12": filaAdmin });
+assert.deepEqual(tramos.map(corta), [
+  { inicio: "18/12/2026 6:30 a. m.", fin: "18/12/2026 2:30 p. m.", horas: 8, dias: null },
+  { inicio: "21/12/2026 6:30 a. m.", fin: "21/12/2026 2:30 p. m.", horas: 8, dias: null },
+]);
+controles = licencia.datosControlLicencia({ id: "t3c", fechaInicio: fecha(18, 6, 30), fechaFin: fecha(21, 14, 30), horas: 16, categoria: "A1_permiso_con_goce", estado: "aprobado" }, empleado, new Date(), tramos);
+assert.deepEqual(controles.map(resumen), [
+  ["18/12/2026", "18/12/2026", "-", "8", "-", "6:30 a. m.", "2:30 p. m."],
+  ["21/12/2026", "21/12/2026", "-", "8", "-", "6:30 a. m.", "2:30 p. m."],
+]);
 
 // 6. Las horas no cuadran con el plan (se pidió a mano o el plan cambió): rango tal cual.
 assert.equal(tramosDelPermiso({ ...permisoAdmin, horas: 32 }, { "2026-12": filaAdmin }), null);
@@ -133,9 +147,8 @@ assert.deepEqual(tramos.map(corta), [
 // Los turnos de 24 h siguen en horas, con su hora de inicio y fin.
 controles = licencia.datosControlLicencia({ id: "t4", fechaInicio: fecha(1, 7), fechaFin: fecha(5, 7), horas: 48, categoria: "A1_permiso_con_goce", estado: "pendiente" }, empleado, new Date(), tramos);
 assert.deepEqual(controles.map(resumen)[0], ["1/12/2026", "2/12/2026", "-", "24", "-", "7:00 a. m.", "7:00 a. m."]);
-// Un turno de 24 h solo: también en horas.
-tramos = tramosDelPermiso({ id: "t4b", fechaInicio: fecha(4, 7), fechaFin: fecha(5, 7), horas: 24 }, { "2026-12": filaOp });
-assert.deepEqual(tramos.map(corta), [{ inicio: "4/12/2026 7:00 a. m.", fin: "5/12/2026 7:00 a. m.", horas: 24, dias: null }]);
+// Un turno de 24 h solo: es de un turno, va en horas con el rango tal cual.
+assert.equal(tramosDelPermiso({ id: "t4b", fechaInicio: fecha(4, 7), fechaFin: fecha(5, 7), horas: 24 }, { "2026-12": filaOp }), null);
 
 // 9. Cruza de mes: viernes 27/11, lunes 30/11 y martes 1/12 → tramos 27 y 30–1
 //    (el 30/11 y el 1/12 son seguidos aunque estén en planes distintos).
@@ -147,7 +160,7 @@ const cruce = { id: "t5", fechaInicio: fecha(27, 6, 30, 11), fechaFin: fecha(1, 
 assert.deepEqual(periodosParaTramos(cruce), ["2026-11", "2026-12"]);
 tramos = tramosDelPermiso(cruce, { "2026-11": { ...filaAdmin, asignaciones: asignacionesNov }, "2026-12": filaAdmin });
 assert.deepEqual(tramos.map(corta), [
-  { inicio: "27/11/2026 6:30 a. m.", fin: "27/11/2026 2:30 p. m.", horas: 8, dias: 1 },
+  { inicio: "27/11/2026 6:30 a. m.", fin: "27/11/2026 2:30 p. m.", horas: 8, dias: null },
   { inicio: "30/11/2026 6:30 a. m.", fin: "1/12/2026 2:30 p. m.", horas: 16, dias: 2 },
 ]);
 // Sin el plan de diciembre no se parte.

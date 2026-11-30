@@ -10,27 +10,30 @@
 // ya enviadas: si ya está aprobado, el turno que cubría cada día queda en
 // `fila.permisos`; si está pendiente, es el que el plan tiene asignado ese día.
 //
-// Un tramo hecho solo de días completos de 8 horas (la jornada administrativa)
+// Un tramo de dos o más días completos de 8 horas (la jornada administrativa)
 // se expresa en días y sin hora de inicio ni fin, salvo que quien imprime las
-// pida: "2 días del 17 al 18" se entiende mejor que "16 horas". Los turnos que
-// amanecen o de 12 y 24 horas siguen en horas, como los llena RRHH.
+// pida: "2 días del 17 al 18" se entiende mejor que "16 horas". Un solo día va
+// en horas, con su hora de inicio y fin ("8 horas, de 7 a 3"), igual que los
+// turnos que amanecen o de 12 y 24 horas, como los llena RRHH.
 
 import type { FilaPlanTrabajo, TramitePersonal } from "@/types";
 import { getHorario, type Horario } from "@/lib/esdomed/horarios";
-import { fechasDelPermiso, minutosDeEtiqueta, periodoDeFecha } from "@/lib/esdomed/permisos-plan";
+import { esPermisoDeUnTurno, fechasDelPermiso, minutosDeEtiqueta, periodoDeFecha } from "@/lib/esdomed/permisos-plan";
 import { toDate } from "@/lib/pacientes/helpers";
 
 export interface TramoLicencia {
   inicio: Date;
   fin: Date;
   horas: number;
-  /** Cuántos días si todos son jornadas completas de 8 horas en el mismo día; si no, null (va en horas). */
+  /** Cuántos días si son dos o más y todos jornadas completas de 8 horas en el mismo día; si no, null (va en horas). */
   diasCompletos: number | null;
 }
 
 const MS_HORA = 60 * 60 * 1000;
 /** Duración de la jornada que se expresa en días. */
 export const HORAS_DIA_LICENCIA = 8;
+/** Desde cuántos días seguidos un tramo va en días: un solo día va en horas. */
+export const MIN_DIAS_LICENCIA = 2;
 
 /** Turno que el permiso cubre ese día: el registrado al aplicarlo o, si aún no, el del plan. */
 function turnoDelDia(fila: FilaPlanTrabajo, dia: number, tramiteId: string): { horario: Horario; horas: number; parcial: boolean } | null {
@@ -58,10 +61,11 @@ const diaSiguiente = (fecha: string) => {
 };
 
 /**
- * Tramos de días seguidos que cubre el permiso (uno por control), o null si no
- * se puede saber con certeza: sin plan, sin fila, o las horas de los turnos no
- * suman las del trámite (p. ej. porque se pidió a mano o el plan cambió). En
- * ese caso se imprime el rango tal cual, en horas.
+ * Tramos de días seguidos que cubre el permiso (uno por control), o null si va
+ * en un solo control con el rango tal cual, en horas: un permiso de un solo
+ * turno, o no se puede saber con certeza (sin plan, sin fila, o las horas de
+ * los turnos no suman las del trámite, p. ej. porque se pidió a mano o el plan
+ * cambió).
  *
  * `filas` es la fila del empleado en el plan de cada periodo "YYYY-MM" que toca el permiso.
  */
@@ -71,7 +75,7 @@ export function tramosDelPermiso(
 ): TramoLicencia[] | null {
   const inicioPermiso = toDate(t.fechaInicio);
   const finPermiso = toDate(t.fechaFin);
-  if (!t.id || !inicioPermiso || !finPermiso) return null;
+  if (!t.id || !inicioPermiso || !finPermiso || esPermisoDeUnTurno(t)) return null;
 
   // Días con turno dentro del rango. Un turno cuenta si empieza dentro del
   // permiso: el día siguiente al último turno que amanece puede tener otro que
@@ -114,10 +118,14 @@ export function tramosDelPermiso(
   // Los extremos del permiso mandan sobre el horario del plan (así quedó aprobado).
   tramos[0].inicio = inicioPermiso;
   tramos[tramos.length - 1].fin = finPermiso;
-  return tramos.map(({ inicio, fin, horas, dias: n, completos }) => ({ inicio, fin, horas, diasCompletos: completos ? n : null }));
+  return tramos.map(({ inicio, fin, horas, dias: n, completos }) => ({
+    inicio,
+    fin,
+    horas,
+    diasCompletos: completos && n >= MIN_DIAS_LICENCIA ? n : null,
+  }));
 }
 
-/** Periodos "YYYY-MM" del plan que hay que leer para los tramos del permiso. */
-export const periodosParaTramos = (t: Pick<TramitePersonal, "fechaInicio" | "fechaFin">): string[] => [
-  ...new Set(fechasDelPermiso(t).map(periodoDeFecha)),
-];
+/** Periodos "YYYY-MM" del plan que hay que leer para los tramos del permiso (ninguno si es de un turno). */
+export const periodosParaTramos = (t: Pick<TramitePersonal, "fechaInicio" | "fechaFin">): string[] =>
+  esPermisoDeUnTurno(t) ? [] : [...new Set(fechasDelPermiso(t).map(periodoDeFecha))];
