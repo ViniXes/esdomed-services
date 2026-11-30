@@ -7,15 +7,16 @@ import { collection, query, where, orderBy, onSnapshot, addDoc, updateDoc, doc, 
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import { FileText, Plus, Upload, X, CheckCircle2, Clock, File, Pencil, AlertTriangle, Paperclip, Printer, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2 } from "lucide-react";
+import { FileText, Plus, Upload, X, CheckCircle2, Clock, File, Pencil, AlertTriangle, Paperclip, Printer, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2, Repeat } from "lucide-react";
 import type { TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal, PlanTrabajo, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { getHorario, esMarcaEspecial, labelMarca } from "@/lib/esdomed/horarios";
 import { filaDeUsuario, formatPeriodo, labelPeriodo, parsePeriodo, PERIODO_ACTUAL } from "@/lib/esdomed/plan";
-import { minutosDeEtiqueta } from "@/lib/esdomed/permisos-plan";
+import { esPermisoPersonal, minutosDeEtiqueta } from "@/lib/esdomed/permisos-plan";
 import { fechaCorta, formatoDinero } from "@/lib/inconsistenciasMarcacion/analisis";
 import { rutaHojaInconsistencia } from "@/lib/inconsistenciasMarcacion/formato";
 import { faltaRecibidoRrhh } from "@/lib/tramitesPersonal";
+import { admiteControlLicencia, rutaControlLicencia } from "@/lib/tramites/controlLicencia";
 
 const toLocalInput = (val: unknown): string => {
   const d = toDate(val);
@@ -44,7 +45,7 @@ const CATEGORIAS: Record<CategoriaTramitePersonal, string> = {
   "A1_permiso_con_goce": "A.1 - Permisos personales con goce de sueldo",
   "A2_permiso_sin_goce": "A.2 - Permisos personales sin goce de sueldo",
   "A3_enfermedad": "A.3 - Enfermedad (Incapacidad)",
-  "A4_compensatorio": "A.4 - Compensatorio",
+  "A4_compensatorio": "A.4 - Compensatorio (con goce de sueldo)",
   "A5_consulta_isss": "A.5 - Consulta ISSS",
   "A6_paternidad": "A.6 - Paternidad",
   "A7_enfermedad_pariente": "A.7 - Enfermedad de pariente",
@@ -60,8 +61,15 @@ const CATEGORIAS: Record<CategoriaTramitePersonal, string> = {
 
 const CATEGORIA_MARCACION: CategoriaTramitePersonal = "E_inconsistencias_marcacion";
 
-const REQUIERE_APROBACION = (cat: CategoriaTramitePersonal) =>
-  cat === "A1_permiso_con_goce" || cat === "A2_permiso_sin_goce";
+// Permisos que se piden por turnos y aprueba el admin: A.1, A.2 y A.4 (compensatorio).
+const REQUIERE_APROBACION = (cat: CategoriaTramitePersonal) => esPermisoPersonal({ categoria: cat });
+
+/** Tarjetas del paso 1 para los permisos que se piden por turnos. */
+const TARJETAS_PERMISO: { cat: CategoriaTramitePersonal; icono: typeof Wallet; titulo: string; texto: string }[] = [
+  { cat: "A1_permiso_con_goce", icono: Wallet, titulo: "Permiso personal con goce", texto: "A.1 · Se descuenta de tus horas con goce de sueldo. Requiere aprobación." },
+  { cat: "A2_permiso_sin_goce", icono: WalletCards, titulo: "Permiso personal sin goce", texto: "A.2 · Sin goce de sueldo. Requiere aprobación." },
+  { cat: "A4_compensatorio", icono: Repeat, titulo: "Compensatorio", texto: "A.4 · Con goce de sueldo, marcado como compensatorio. Requiere aprobación." },
+];
 
 const OTRAS_CATEGORIAS = (Object.keys(CATEGORIAS) as CategoriaTramitePersonal[]).filter((c) => !REQUIERE_APROBACION(c));
 
@@ -672,6 +680,14 @@ function MisTramitesVista() {
                       <Pencil size={14} /> Editar
                     </button>
                   )}
+                  {admiteControlLicencia(t) && t.id && (
+                    <Link
+                      href={rutaControlLicencia([t.id])}
+                      className="flex items-center justify-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 px-4 py-2.5 rounded-xl transition-colors w-full md:w-auto"
+                    >
+                      <Printer size={14} /> Formato de licencia
+                    </Link>
+                  )}
                 </div>
               </div>
             );
@@ -707,25 +723,19 @@ function MisTramitesVista() {
               {/* ── Paso 1: tipo de trámite ── */}
               {paso === 1 && (
                 <div className="space-y-5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setCategoria("A1_permiso_con_goce")}
-                      className={`text-left rounded-2xl border-2 p-4 transition-all ${categoria === "A1_permiso_con_goce" ? "border-blue-600 bg-blue-50 dark:bg-blue-950/40 dark:border-blue-500" : "border-slate-200 dark:border-slate-700 hover:border-blue-300"}`}
-                    >
-                      <Wallet size={22} className={categoria === "A1_permiso_con_goce" ? "text-blue-600 dark:text-blue-400" : "text-slate-400"} />
-                      <p className="mt-2 text-sm font-bold text-slate-800 dark:text-slate-100">Permiso personal con goce</p>
-                      <p className="mt-0.5 text-xs text-slate-500">A.1 · Se descuenta de tus horas con goce de sueldo. Requiere aprobación.</p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCategoria("A2_permiso_sin_goce")}
-                      className={`text-left rounded-2xl border-2 p-4 transition-all ${categoria === "A2_permiso_sin_goce" ? "border-blue-600 bg-blue-50 dark:bg-blue-950/40 dark:border-blue-500" : "border-slate-200 dark:border-slate-700 hover:border-blue-300"}`}
-                    >
-                      <WalletCards size={22} className={categoria === "A2_permiso_sin_goce" ? "text-blue-600 dark:text-blue-400" : "text-slate-400"} />
-                      <p className="mt-2 text-sm font-bold text-slate-800 dark:text-slate-100">Permiso personal sin goce</p>
-                      <p className="mt-0.5 text-xs text-slate-500">A.2 · Sin goce de sueldo. Requiere aprobación.</p>
-                    </button>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {TARJETAS_PERMISO.map(({ cat, icono: Icono, titulo, texto }) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategoria(cat)}
+                        className={`text-left rounded-2xl border-2 p-4 transition-all ${categoria === cat ? "border-blue-600 bg-blue-50 dark:bg-blue-950/40 dark:border-blue-500" : "border-slate-200 dark:border-slate-700 hover:border-blue-300"}`}
+                      >
+                        <Icono size={22} className={categoria === cat ? "text-blue-600 dark:text-blue-400" : "text-slate-400"} />
+                        <p className="mt-2 text-sm font-bold text-slate-800 dark:text-slate-100">{titulo}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{texto}</p>
+                      </button>
+                    ))}
                   </div>
 
                   <div>

@@ -4,7 +4,7 @@ import type { FilaPlanTrabajo, PermisoTramitePlan, TramitePersonal } from "@/typ
 import { getHorario } from "@/lib/esdomed/horarios";
 import { toDate } from "@/lib/pacientes/helpers";
 
-// Puente entre los trámites de personal (A1/A2, permisos con/sin goce) y el
+// Puente entre los trámites de personal (A1/A2/A4, permisos con/sin goce y compensatorio) y el
 // plan de trabajo de ESDOMED. Un permiso APROBADO se refleja como marca "PER"
 // en los días de turno que cubre; una fracción de turno conserva el código y
 // se anota en `fila.permisos`.
@@ -17,8 +17,11 @@ import { toDate } from "@/lib/pacientes/helpers";
 // vuelve a aplicar, así el asistente puede corregir celdas sin pelear con la
 // automatización.
 
+// A.4 Compensatorio se pide igual que A.1 (es con goce de sueldo), pero en el
+// formato de Control de Licencia va marcado como compensatorio. Los A.4 viejos
+// que solo subían documento no traen fechas: no tocan el plan.
 export const esPermisoPersonal = (t: Pick<TramitePersonal, "categoria">): boolean =>
-  t.categoria === "A1_permiso_con_goce" || t.categoria === "A2_permiso_sin_goce";
+  t.categoria === "A1_permiso_con_goce" || t.categoria === "A2_permiso_sin_goce" || t.categoria === "A4_compensatorio";
 
 /** Fecha local "YYYY-MM-DD" de un Timestamp/Date de Firestore. */
 export const fechaLocalISO = (valor: unknown): string | null => {
