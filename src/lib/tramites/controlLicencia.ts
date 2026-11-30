@@ -3,6 +3,8 @@
 // en dos copias lado a lado (Recurso Humanos y Copia Jefatura) y caben dos
 // permisos por hoja carta, como en el formulario de Excel de RRHH. Un permiso
 // que salta días sin turno sale en un control por tramo (tramosLicencia.ts).
+// Un tramo de días completos de 8 horas va en días y, salvo que se pidan, sin
+// hora de inicio ni fin; lo demás va en horas y minutos.
 //
 // Qué se marca:
 //   A.1 con goce   → Con sueldo  + motivo Personal
@@ -72,8 +74,11 @@ export interface DatosControlLicencia {
   dias: string;
   horas: string;
   minutos: string;
+  /** El tiempo va en días (jornadas completas de 8 horas). */
+  enDias: boolean;
   fechaInicio: string; // "14/5/2026"
-  horaInicio: string; // "11:00 a. m."
+  /** "11:00 a. m."; vacía si va en días y no se pidieron las horas. */
+  horaInicio: string;
   fechaFin: string;
   horaFin: string;
   motivo: MotivoLicencia;
@@ -108,32 +113,41 @@ export function tiempoTotalLicencia(horas: number | undefined, inicio: Date, fin
 }
 
 /**
- * Controles de un permiso: uno solo con el rango del trámite o, si salta días
- * sin turno, uno por tramo de días seguidos (ver `tramosDelPermiso`). Vacío si
- * el trámite no admite el formato.
+ * Controles de un permiso: uno por tramo de días seguidos (ver
+ * `tramosDelPermiso`) o, si no hay tramos, uno solo con el rango del trámite en
+ * horas. Un tramo de días completos va en días y, salvo `incluirHoras`, con la
+ * hora de inicio y fin en blanco. Vacío si el trámite no admite el formato.
  */
 export function datosControlLicencia(
   t: TramitePersonal,
   empleado: { nombre: string; codigoMarcacion?: string | null },
   emision: Date,
   tramos?: TramoLicencia[] | null,
+  opciones: { incluirHoras?: boolean } = {},
 ): DatosControlLicencia[] {
   const formato = FORMATO_POR_CATEGORIA[t.categoria];
   const inicio = toDate(t.fechaInicio);
   const fin = toDate(t.fechaFin);
   if (!formato || !inicio || !fin) return [];
-  const partes = tramos?.length ? tramos : [{ inicio, fin, horas: t.horas }];
-  return partes.map((p) => ({
-    codigo: (empleado.codigoMarcacion ?? "").trim().toUpperCase(),
-    dependencia: DEPENDENCIA_LICENCIA,
-    nombre: empleado.nombre.trim().toLocaleUpperCase("es"),
-    conSueldo: formato.conSueldo,
-    ...tiempoTotalLicencia(p.horas, p.inicio, p.fin),
-    fechaInicio: fechaCortaLicencia(p.inicio),
-    horaInicio: horaLicencia(p.inicio),
-    fechaFin: fechaCortaLicencia(p.fin),
-    horaFin: horaLicencia(p.fin),
-    motivo: formato.motivo,
-    emision: fechaLargaLicencia(emision),
-  }));
+  const partes: (Omit<TramoLicencia, "horas"> & { horas?: number })[] = tramos?.length
+    ? tramos
+    : [{ inicio, fin, horas: t.horas, diasCompletos: null }];
+  return partes.map((p) => {
+    const enDias = !!p.diasCompletos;
+    const conHoras = !enDias || !!opciones.incluirHoras;
+    return {
+      codigo: (empleado.codigoMarcacion ?? "").trim().toUpperCase(),
+      dependencia: DEPENDENCIA_LICENCIA,
+      nombre: empleado.nombre.trim().toLocaleUpperCase("es"),
+      conSueldo: formato.conSueldo,
+      ...(enDias ? { dias: String(p.diasCompletos), horas: "-", minutos: "-" } : tiempoTotalLicencia(p.horas, p.inicio, p.fin)),
+      enDias,
+      fechaInicio: fechaCortaLicencia(p.inicio),
+      horaInicio: conHoras ? horaLicencia(p.inicio) : "",
+      fechaFin: fechaCortaLicencia(p.fin),
+      horaFin: conHoras ? horaLicencia(p.fin) : "",
+      motivo: formato.motivo,
+      emision: fechaLargaLicencia(emision),
+    };
+  });
 }
