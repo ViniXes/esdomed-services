@@ -5,9 +5,9 @@
 // Mis trámites y el admin desde Gestión de trámites. Solo imprime: no registra
 // nada. Un permiso que salta días sin turno sale en un control por tramo de
 // días seguidos (tramosLicencia.ts), con los días sacados del plan; un tramo
-// de días completos de 8 horas va en días, sin horas salvo que se marquen.
-// Lecturas: 1 por trámite + 1 por empleado distinto + 1 por mes del plan que
-// toquen los permisos.
+// de dos o más días completos de 8 horas va en días, sin horas salvo que se
+// marquen. Lecturas: 1 por trámite + 1 por empleado distinto + 1 por mes del
+// plan que toquen los permisos de más de un turno.
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -174,7 +174,7 @@ function ControlLicenciaVista() {
         <p className="mx-auto max-w-5xl px-4 pb-3 text-xs text-slate-500 dark:text-slate-400">
           {licencias.length === 1 ? "Un control" : `${licencias.length} controles, dos por hoja`}, cada uno con su copia para Recurso Humanos y para jefatura.
           {partidos > 0 && " El permiso salta días sin turno, así que va en un control por cada tramo de días seguidos; entre todos suman el tiempo aprobado."}
-          {hayDias && " Los días completos de 8 horas van en días y sin hora de inicio ni fin; marca la casilla si quieres incluirlas."}{" "}
+          {hayDias && " Los días completos seguidos van en días y sin hora de inicio ni fin; marca la casilla si quieres incluirlas."}{" "}
           Fírmalos, pide la firma de tu jefe inmediato y llévalos a RRHH.
         </p>
       </div>

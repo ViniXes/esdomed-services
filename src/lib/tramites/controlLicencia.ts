@@ -3,8 +3,9 @@
 // en dos copias lado a lado (Recurso Humanos y Copia Jefatura) y caben dos
 // permisos por hoja carta, como en el formulario de Excel de RRHH. Un permiso
 // que salta días sin turno sale en un control por tramo (tramosLicencia.ts).
-// Un tramo de días completos de 8 horas va en días y, salvo que se pidan, sin
-// hora de inicio ni fin; lo demás va en horas y minutos.
+// Un tramo de dos o más días completos de 8 horas va en días y, salvo que se
+// pidan, sin hora de inicio ni fin; lo demás (también un solo día) va en horas
+// y minutos.
 //
 // Qué se marca:
 //   A.1 con goce   → Con sueldo  + motivo Personal
@@ -74,7 +75,7 @@ export interface DatosControlLicencia {
   dias: string;
   horas: string;
   minutos: string;
-  /** El tiempo va en días (jornadas completas de 8 horas). */
+  /** El tiempo va en días (dos o más jornadas completas de 8 horas seguidas). */
   enDias: boolean;
   fechaInicio: string; // "14/5/2026"
   /** "11:00 a. m."; vacía si va en días y no se pidieron las horas. */
