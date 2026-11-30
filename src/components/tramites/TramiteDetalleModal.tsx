@@ -3,12 +3,14 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   AlertTriangle, ArrowRight, Ban, CheckCircle2, ExternalLink, FileImage, FileText, MessageSquareText,
-  CalendarRange, Clock, FingerprintPattern, Lock, Paperclip, Pencil, RefreshCw, Route, X, XCircle,
+  CalendarRange, Clock, FingerprintPattern, Lock, Paperclip, Pencil, Printer, RefreshCw, Route, X, XCircle,
 } from "lucide-react";
+import Link from "next/link";
 import type { TramitePersonal } from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { esPermisoDeUnTurno } from "@/lib/esdomed/permisos-plan";
 import { labelPeriodo } from "@/lib/esdomed/plan";
+import { admiteControlLicencia, rutaControlLicencia } from "@/lib/tramites/controlLicencia";
 import { fechaCorta, formatoDinero } from "@/lib/inconsistenciasMarcacion/analisis";
 import {
   docsDeTramite, estadoVisibleTramite, faltaRecibidoRrhh, fechaLegible, partesCategoria,
@@ -664,6 +666,14 @@ export function TramiteDetalleModal({
                       );
                     })}
                   </ul>
+                )}
+                {admiteControlLicencia(t) && t.id && (
+                  <Link
+                    href={`${rutaControlLicencia([t.id])}&desde=gestion`}
+                    className="mt-3 inline-flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50"
+                  >
+                    <Printer size={14} /> Formato de Control de Licencia
+                  </Link>
                 )}
               </Seccion>
 
