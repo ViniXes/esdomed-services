@@ -4,7 +4,10 @@
  *
  *   a) Habilita TOTP como segundo factor en el proyecto de Firebase
  *      (Identity Platform → multiFactorConfig).
- *   b) Marca emailVerified: true en las cuentas activas no anónimas.
+ *   b) Marca emailVerified: true en las cuentas PERSONALES activas: excluye
+ *      anónimas, deshabilitadas, cuentas sin perfil y las compartidas
+ *      (usuarios.generico == true, pantalla_ce, mensajes_ce), que no pueden
+ *      usar la verificación en 2 pasos.
  *      Firebase solo deja enrolar TOTP con el correo verificado, y la mayoría
  *      de las cuentas tiene un correo interno (@esdomed.local,
  *      @medico.esdomed.local, @enfermeria.esdomed.local, @isbm.local) que no
@@ -48,6 +51,7 @@ async function main() {
 
   const { initializeApp, cert } = await import("firebase-admin/app");
   const { getAuth } = await import("firebase-admin/auth");
+  const { getFirestore } = await import("firebase-admin/firestore");
 
   initializeApp({ credential: cert(JSON.parse(readFileSync(KEY_PATH, "utf8"))) });
   const authAdmin = getAuth();
@@ -79,8 +83,11 @@ async function main() {
 
   // ── b) Correos verificados ────────────────────────────────────────────────
   if (!SOLO_CONFIG) {
+    // Perfiles: para saber cuáles son cuentas compartidas (ver puedeUsar2FA()).
+    const perfiles = new Map((await getFirestore().collection("usuarios").get()).docs.map((d) => [d.id, d.data()]));
+    const ROLES_COMPARTIDOS = new Set(["pantalla_ce", "mensajes_ce"]);
     const pendientes = [];
-    let total = 0, anonimas = 0, deshabilitadas = 0, yaVerificadas = 0, sinCorreo = 0;
+    let total = 0, anonimas = 0, deshabilitadas = 0, yaVerificadas = 0, sinCorreo = 0, sinPerfil = 0, compartidas = 0;
     let pageToken;
     do {
       const res = await authAdmin.listUsers(1000, pageToken);
@@ -90,6 +97,9 @@ async function main() {
         if (!u.email) { sinCorreo++; continue; }
         if (u.disabled) { deshabilitadas++; continue; }
         if (u.emailVerified) { yaVerificadas++; continue; }
+        const perfil = perfiles.get(u.uid);
+        if (!perfil) { sinPerfil++; continue; }
+        if (perfil.generico === true || ROLES_COMPARTIDOS.has(perfil.role)) { compartidas++; continue; }
         pendientes.push(u);
       }
       pageToken = res.pageToken;
@@ -97,7 +107,8 @@ async function main() {
 
     console.log(`\nb) Cuentas en Auth: ${total}`);
     console.log(`   anónimas: ${anonimas} · sin correo: ${sinCorreo} · deshabilitadas (bajas/pendientes): ${deshabilitadas} · ya verificadas: ${yaVerificadas}`);
-    console.log(`   por marcar emailVerified: ${pendientes.length}`);
+    console.log(`   compartidas (genéricas, pantalla, speaker): ${compartidas} · sin perfil en usuarios: ${sinPerfil}`);
+    console.log(`   personales por marcar emailVerified: ${pendientes.length}`);
     for (const u of pendientes.slice(0, 15)) console.log(`     - ${u.email}`);
     if (pendientes.length > 15) console.log(`     … y ${pendientes.length - 15} más`);
 
