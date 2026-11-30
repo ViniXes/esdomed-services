@@ -152,6 +152,14 @@ En el plan de trabajo, `tipoJornada` (Administrativo/Operativo) decide la meta d
 - `evaluacion_en_linea_participantes/{evaluación}_{uid}` no tiene reglas: todo pasa por `/api/evaluacion-en-linea` con Admin SDK.
 - **Modo prueba (admin).** "Hacer una prueba" en el panel: el admin hace el mismo recorrido con su cuenta sin abrir la evaluación a nadie, en un documento aparte (`prueba_…`, no sale en el panel). La hoja va a su ficha marcada "PRUEBA DEL SISTEMA" y "Borrar mi prueba" quita documento, registro y PDF.
 
+### Mi perfil (`/mi-perfil`)
+
+Página propia, fuera de los portales, para que se llegue igual desde cualquier menú: el Sidebar muestra la foto (o iniciales) de quien está en sesión y "Mi perfil" en el pie. Solo cuentas **personales** (`puedeTenerPerfil()` en `src/lib/cuenta.ts`): no la tienen las anónimas, las `generico` (enfermería por servicio, estaciones CE) ni `pantalla_ce`/`mensajes_ce`; a esas el Sidebar les deja el modal "Cambiar contraseña" (mismo `FormCambioContrasena`). Datos de solo lectura, foto, correo personal, contraseña y tema.
+
+- **Foto**: se recorta y reduce en el navegador a 256 × 256 (WEBP o JPG, `src/lib/avatar.ts`) y va a Storage `avatares/{uid}`; la URL (con `v=` para romper caché) se guarda en `usuarios/{uid}.fotoUrl` y en `photoURL` de Auth.
+- **Correo**: `verifyBeforeUpdateEmail` tras reautenticar con la contraseña; el correo de Auth cambia solo al abrir el enlace. El de Auth manda: `AuthContext` llama `/api/cuenta/sincronizar-correo` si `usuarios/{uid}.email` difiere, y `/api/auth/resolve-username` toma el correo de `adminAuth.getUser()`, así el login por usuario no se rompe. `/api/cuenta/correo-disponible` avisa si otra cuenta ya lo usa. No se aceptan correos `.local`.
+- **Reglas**: la persona solo escribe en su propio documento `terminosAceptados`, `terminosSimmowAceptados`, `fotoUrl` (URL de firebasestorage) y `preferencias`; nunca `role`, `activo`, `email`, etc. Storage `avatares/{uid}`: lo leen sesiones no anónimas y solo el dueño sube imagen JPG/PNG/WEBP de menos de 1 MB.
+
 ### Creating Users
 
 Los usuarios no se registran solos — los crea el administrador directamente en Firebase Auth y luego se crea su documento en `usuarios/{uid}` con el rol correspondiente. No hay flujo de registro público.

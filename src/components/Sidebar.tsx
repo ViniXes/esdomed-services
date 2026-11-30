@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useId, useRef, type FormEvent } from "react";
+import { useState, useEffect, useId, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, X, LogOut, Sun, Moon, LockKeyhole, ChevronDown, Folder, PanelLeftClose, PanelLeftOpen, Info, ArrowLeft } from "lucide-react";
+import { Menu, X, LogOut, Sun, Moon, LockKeyhole, ChevronDown, Folder, PanelLeftClose, PanelLeftOpen, Info, ArrowLeft, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -12,6 +12,9 @@ import type { UserProfile } from "@/types";
 import { TIPO_MEDICO_CRITICO_LABEL } from "@/lib/cuidadosCriticos";
 import { AcercaDeModal } from "@/components/AcercaDeModal";
 import { PuntoEnVivo } from "@/components/evaluacionEnLinea/PuntoEnVivo";
+import { Avatar } from "@/components/cuenta/Avatar";
+import { FormCambioContrasena } from "@/components/cuenta/FormCambioContrasena";
+import { RUTA_MI_PERFIL, puedeTenerPerfil } from "@/lib/cuenta";
 
 const SIDEBAR_LOGO_LIGHT_SRC = "/logo_hnes_sidebar.png";
 const SIDEBAR_LOGO_DARK_SRC = "/logo_hnes_sidebar.png";
@@ -268,6 +271,7 @@ function SidebarBody({
   regreso,
 }: SidebarBodyProps) {
   const portal = variant === "portal";
+  const conPerfil = puedeTenerPerfil(profile);
   const portalFooterAction = portal
     ? "text-slate-500 hover:bg-cyan-50 hover:text-cyan-700 dark:text-slate-400 dark:hover:bg-cyan-950/50 dark:hover:text-cyan-200"
     : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-blue-50/70 dark:hover:bg-slate-800/80";
@@ -325,19 +329,39 @@ function SidebarBody({
             priority
           />
         </div>
-        <div className="flex items-center gap-2.5 w-full">
-          <div className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg shadow-sm ${portal ? "bg-gradient-to-br from-cyan-600 to-blue-600 shadow-cyan-600/25 dark:from-cyan-400 dark:to-blue-400" : "bg-gradient-to-br from-[#2b8ca8] to-[#1a4e70] shadow-cyan-900/25 dark:from-cyan-400 dark:to-blue-400"}`}>
-            <span className="text-white dark:text-[var(--color-institutional-dark)] text-[10px] font-bold tracking-wide">ES</span>
+        {/* Quién está en sesión, con su foto (o iniciales). En una cuenta
+            personal lleva a Mi perfil. */}
+        {conPerfil ? (
+          <Link
+            prefetch={false}
+            href={RUTA_MI_PERFIL}
+            onClick={onNavigate}
+            title="Mi perfil"
+            className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2.5 rounded-xl px-1.5 py-1 transition-colors hover:bg-cyan-50 dark:hover:bg-cyan-950/40"
+          >
+            <Avatar nombre={profile?.nombre} fotoUrl={profile?.fotoUrl} size="sm" />
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight font-heading">
+                {roleLabel}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {profile?.nombre}
+              </p>
+            </div>
+          </Link>
+        ) : (
+          <div className="flex items-center gap-2.5 w-full">
+            <Avatar nombre={profile?.nombre} size="sm" />
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight font-heading">
+                {roleLabel}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {profile?.nombre}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight font-heading">
-              {roleLabel}
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {profile?.nombre}
-            </p>
-          </div>
-        </div>
+        )}
       </div>
 
       {/* pr más corto: la barra de desplazamiento (5 px) cae a la derecha. */}
@@ -410,13 +434,27 @@ function SidebarBody({
           {dark ? <Sun size={16} /> : <Moon size={16} />}
           {dark ? "Modo claro" : "Modo oscuro"}
         </button>
-        <button
-          onClick={onChangePassword}
-          className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm transition-all ${portalFooterAction}`}
-        >
-          <LockKeyhole size={16} />
-          Cambiar contraseña
-        </button>
+        {/* Cuenta personal: la contraseña, la foto y el correo están en Mi
+            perfil. Una cuenta compartida solo cambia la contraseña. */}
+        {conPerfil ? (
+          <Link
+            prefetch={false}
+            href={RUTA_MI_PERFIL}
+            onClick={onNavigate}
+            className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm transition-all ${portalFooterAction}`}
+          >
+            <UserRound size={16} />
+            Mi perfil
+          </Link>
+        ) : (
+          <button
+            onClick={onChangePassword}
+            className={`flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm transition-all ${portalFooterAction}`}
+          >
+            <LockKeyhole size={16} />
+            Cambiar contraseña
+          </button>
+        )}
         <button
           onClick={onLogout}
           className="flex items-center gap-3 w-full px-3 py-2.5 rounded-xl text-sm text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-white hover:bg-red-50 dark:hover:bg-red-500/25 transition-all"
@@ -459,16 +497,10 @@ export function Sidebar({
   const [open, setOpen] = useState(false);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [showAcercaDe, setShowAcercaDe] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordMessage, setPasswordMessage] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-  const [savingPassword, setSavingPassword] = useState(false);
   // Variante default: grupos independientes, cada uno se cierra o abre a gusto.
   const [closedGroups, setClosedGroups] = useState<Set<string>>(new Set());
   const [desktopPanelCollapsed, setDesktopPanelCollapsed] = useState(false);
-  const { profile, changePassword, logout } = useAuth();
+  const { profile, logout } = useAuth();
   const { dark, toggle } = useTheme();
   const pathname = usePathname();
   const router = useRouter();
@@ -524,52 +556,6 @@ export function Sidebar({
   const handleLogout = async () => {
     await logout();
     router.replace("/login");
-  };
-
-  const closePasswordModal = () => {
-    setShowPasswordModal(false);
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setPasswordMessage("");
-    setPasswordError("");
-    setSavingPassword(false);
-  };
-
-  const handleChangePassword = async (event: FormEvent) => {
-    event.preventDefault();
-    setPasswordError("");
-    setPasswordMessage("");
-
-    if (newPassword.length < 6) {
-      setPasswordError("La nueva contraseña debe tener al menos 6 caracteres.");
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setPasswordError("La confirmación no coincide.");
-      return;
-    }
-
-    setSavingPassword(true);
-    try {
-      await changePassword(currentPassword, newPassword);
-      setPasswordMessage("Contraseña actualizada correctamente.");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-    } catch (err) {
-      const code = (err as { code?: string }).code;
-      if (code === "auth/invalid-credential" || code === "auth/wrong-password") {
-        setPasswordError("La contraseña actual no es correcta.");
-      } else if (code === "auth/weak-password") {
-        setPasswordError("La nueva contraseña debe tener al menos 6 caracteres.");
-      } else {
-        setPasswordError("No se pudo cambiar la contraseña. Intenta de nuevo.");
-      }
-    } finally {
-      setSavingPassword(false);
-    }
   };
 
   const totalBadge = navItems.reduce((sum, item) => sum + (item.badge ?? 0), 0);
@@ -704,74 +690,13 @@ export function Sidebar({
 
       {showPasswordModal && (
         <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4 backdrop-blur-sm">
-          <form onSubmit={handleChangePassword} className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="titulo-cambio-contrasena" className="w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-6 space-y-4">
             <div>
               <p className="text-xs text-slate-400 uppercase tracking-widest mb-0.5">Cuenta</p>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Cambiar contraseña</h2>
+              <h2 id="titulo-cambio-contrasena" className="text-lg font-bold text-slate-900 dark:text-slate-100">Cambiar contraseña</h2>
             </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Contraseña actual</label>
-              <input
-                type="password"
-                value={currentPassword}
-                onChange={e => setCurrentPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-                className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Nueva contraseña</label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                required
-                minLength={6}
-                autoComplete="new-password"
-                className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-500 mb-1.5">Confirmar nueva contraseña</label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                required
-                minLength={6}
-                autoComplete="new-password"
-                className="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            {passwordError && (
-              <p className="text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">{passwordError}</p>
-            )}
-            {passwordMessage && (
-              <p className="text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-900 rounded-lg px-3 py-2">{passwordMessage}</p>
-            )}
-
-            <div className="flex gap-2 pt-1">
-              <button
-                type="button"
-                onClick={closePasswordModal}
-                className="flex-1 py-2.5 text-sm font-medium rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="flex-1 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-lg disabled:opacity-50 transition-colors"
-              >
-                {savingPassword ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
-          </form>
+            <FormCambioContrasena onCancel={() => setShowPasswordModal(false)} />
+          </div>
         </div>
       )}
     </>

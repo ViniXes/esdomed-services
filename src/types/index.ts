@@ -28,6 +28,15 @@ export interface UserProfile {
   codigoMarcacion?: string; // solo personal ESDOMED — llave para vincular su fila en el plan de horarios (ej. "C-043")
   puesto?: string;          // solo personal ESDOMED — cargo que aparece en el plan (ej. "TECNICO EN ...")
   generico?: boolean;       // cuenta compartida (ej. enfermería por servicio): pide el nombre real de quien actúa
+  // Mi perfil (/mi-perfil, lib/cuenta.ts). La foto vive en Storage
+  // `avatares/{uid}`; aquí va su URL de descarga (también en photoURL de Auth).
+  // Las reglas dejan que la persona escriba en su propio documento SOLO
+  // fotoUrl y preferencias (además de la aceptación de términos).
+  fotoUrl?: string;
+  preferencias?: { tema?: "claro" | "oscuro" };
+  // Lo escribe /api/cuenta/sincronizar-correo cuando la persona confirma un
+  // correo nuevo (el de Auth manda; `email` se iguala a él).
+  correoActualizadoEn?: Date;
   // Solo rol consulta_externa: estación de enfermería que atiende la cuenta
   // ("hematologia" | "oncologia" | "cardiologia" | "infectologia"; ver lib/consultaExterna/especialidades).
   estacionCE?: "hematologia" | "oncologia" | "cardiologia" | "infectologia";

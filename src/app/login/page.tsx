@@ -6,6 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Clock, AlertTriangle } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { rutaInicio } from "@/lib/cuenta";
 
 // Logo de trazabilidad (public/1c-trazabilidad-*.svg) inline para poder
 // pintarlo según el contexto: la línea y los nodos toman currentColor y el
@@ -50,19 +51,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (loading || !profile) return;
 
-    if (profile.role === "medico") router.replace("/medico");
-    else if (profile.role === "psicologia") router.replace("/psicologia");
-    else if (profile.role === "comite_lesiones") router.replace("/comite-lesiones");
-    else if (profile.role === "enfermeria") router.replace("/enfermeria");
-    else if (profile.role === "rrhh") router.replace("/rrhh");
-    else if (profile.role === "transporte" || profile.role === "motorista") router.replace("/transporte");
-    else if (profile.role === "isbm_tecnico" || profile.role === "isbm_supervisor" || profile.role === "isbm_jefe") router.replace("/isbm");
-    else if (profile.role === "consulta_externa") router.replace("/consulta-externa");
-    else if (profile.role === "agenda_ce") router.replace("/consulta-externa/citas-2027");
-    else if (profile.role === "trabajo_social_ce") router.replace("/consulta-externa/trabajo-social");
-    else if (profile.role === "pantalla_ce") router.replace("/consulta-externa/pantalla");
-    else if (profile.role === "mensajes_ce") router.replace("/consulta-externa/mensajes");
-    else router.replace("/dashboard");
+    router.replace(rutaInicio(profile.role));
   }, [loading, profile, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
