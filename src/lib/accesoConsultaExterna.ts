@@ -50,10 +50,11 @@ const esAsistenteEsdomed = (p: Perfil) => p?.role === "asistente_esdomed";
 /**
  * Personal ESDOMED que también entra mientras el módulo sigue en construcción
  * (pedido del usuario, 2026-11-23): Diego Iván López, Luis Fernando Amaya Grande
- * y Fernando Javier Gálvez Sampson. Va por usuario de inicio de sesión, que es
- * único y no cambia si se corrige el nombre. El resto de ESDOMED sigue sin verlo.
+ * y Fernando Javier Gálvez Sampson; desde el 2026-11-30, Vanessa Fabiola Naves
+ * Larin. Va por usuario de inicio de sesión, que es único y no cambia si se
+ * corrige el nombre. El resto de ESDOMED sigue sin verlo.
  */
-const USUARIOS_ESDOMED_CE = ["dlopez", "lamaya", "fgalvez"];
+const USUARIOS_ESDOMED_CE = ["dlopez", "lamaya", "fgalvez", "vnaves"];
 const esEsdomedHabilitadoCE = (p: Perfil) =>
   p?.role === "esdomed" && USUARIOS_ESDOMED_CE.includes((p.username ?? "").trim().toLowerCase());
 
