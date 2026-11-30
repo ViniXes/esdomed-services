@@ -978,10 +978,12 @@ service cloud.firestore {
     }
 
     // ─── Trámites de Personal ─────────────────────────────────────────────────
-    // Los empleados pueden crear y leer sus propios trámites.
-    // Administración / Esdomed pueden leer todos y actualizarlos (para aprobar/rechazar).
+    // Cada empleado crea y lee SOLO sus propios trámites (son datos personales:
+    // permisos, incapacidades, etc.). Solo el admin y el asistente ESDOMED leen
+    // todos y los resuelven; el personal operativo (rol esdomed) no ve los de
+    // sus compañeros (corregido 2026-11-30: antes isEsdomed() los leía todos).
     match /tramites_personal/{id} {
-      allow read:   if isAuth() && (resource.data.empleadoId == uid() || isEsdomed() || isAsistenteEsdomed() || isAdmin());
+      allow read:   if isAuth() && (resource.data.empleadoId == uid() || isAsistenteEsdomed() || isAdmin());
       allow create: if isAuth() && request.resource.data.empleadoId == uid();
       // Revisores resuelven cualquier trámite. El dueño:
       //  - puede editar el suyo mientras NO esté aprobado (un rechazado se
@@ -993,7 +995,7 @@ service cloud.firestore {
       //    colaborador) es EXCLUSIVO del admin: ni ESDOMED ni el asistente
       //    pueden tocar 'horas', 'fechaInicio', 'fechaFin' ni el historial 'ajustesHoras'.
       allow update: if isAdmin()
-        || ((isEsdomed() || isAsistenteEsdomed())
+        || (isAsistenteEsdomed()
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['horas', 'fechaInicio', 'fechaFin', 'ajustesHoras']))
         || (
           isAuth()

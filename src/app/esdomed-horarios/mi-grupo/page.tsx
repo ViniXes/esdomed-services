@@ -24,6 +24,7 @@ import {
   ordenGrupo,
   compararFilasPlan,
 } from "@/lib/esdomed/plan";
+import { cargarPersonalGestion, filasVisiblesPlan, vePermisosDeGestion } from "@/lib/esdomed/permisos-plan";
 import { Clock, LogIn, LogOut, Users, UsersRound } from "lucide-react";
 
 export default function MiGrupoPage() {
@@ -35,13 +36,22 @@ export default function MiGrupoPage() {
 
   const periodos = useMemo(() => periodosCercanos(11, 2).reverse(), []);
 
+  const viewerUid = profile?.uid ?? null;
+  const viewerRole = profile?.role ?? null;
+
   useEffect(() => {
+    if (!viewerRole) return;
     setLoading(true);
-    getDoc(doc(db, "planes_trabajo", periodo))
-      .then((snap) => setPlan(snap.exists() ? ({ id: snap.id, ...snap.data() } as PlanTrabajo) : null))
+    // Los permisos de admin y asistente no se le muestran al personal operativo.
+    const gestion = vePermisosDeGestion(viewerRole) ? Promise.resolve(null) : cargarPersonalGestion().catch(() => null);
+    Promise.all([getDoc(doc(db, "planes_trabajo", periodo)), gestion])
+      .then(([snap, personalGestion]) => {
+        const leido = snap.exists() ? ({ id: snap.id, ...snap.data() } as PlanTrabajo) : null;
+        setPlan(leido && { ...leido, filas: filasVisiblesPlan(leido.filas, { uid: viewerUid, role: viewerRole }, personalGestion) });
+      })
       .catch(() => setPlan(null))
       .finally(() => setLoading(false));
-  }, [periodo]);
+  }, [periodo, viewerUid, viewerRole]);
 
   const { anio, mes } = parsePeriodo(periodo);
   const dias = diasDelMesArray(anio, mes);

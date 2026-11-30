@@ -15,8 +15,11 @@ export default function EsdomedHorariosLayout({ children }: { children: React.Re
   const router = useRouter();
   const pathname = usePathname();
   const esAgendaCE = profile?.role === "agenda_ce";
-  // agenda_ce no entra a planes ni a la programación de vacaciones.
-  const rutaVetada = esAgendaCE && /^\/esdomed-horarios\/(planes|vacaciones)(\/|$)/.test(pathname ?? "");
+  const puedePlanificar = profile?.role === "asistente_esdomed" || profile?.role === "admin";
+  // Planes completos y programación de vacaciones: solo admin y asistente.
+  // El resto (personal operativo, agenda_ce) ve su horario y su grupo, donde
+  // los permisos de gestión no se muestran; aquí verían el plan entero.
+  const rutaVetada = !!profile && !puedePlanificar && /^\/esdomed-horarios\/(planes|vacaciones)(\/|$)/.test(pathname ?? "");
 
   useEffect(() => {
     if (!loading && (!profile || !ROLES_PERMITIDOS.includes(profile.role))) {
@@ -25,8 +28,6 @@ export default function EsdomedHorariosLayout({ children }: { children: React.Re
       router.replace("/esdomed-horarios/mi-horario");
     }
   }, [loading, profile, router, rutaVetada]);
-
-  const puedePlanificar = profile?.role === "asistente_esdomed" || profile?.role === "admin";
   // ESDOMED, auxiliar administrativo y admin tienen su panel principal en /dashboard.
   const tienePanel = profile?.role === "esdomed" || profile?.role === "asistente_esdomed" || profile?.role === "admin";
 

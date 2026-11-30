@@ -9,6 +9,8 @@ import { db } from "@/lib/firebase";
 import type { FilaPlanTrabajo, PlanTrabajo } from "@/types";
 import { compararFilasPlan, labelPeriodo, ordenGrupo } from "@/lib/esdomed/plan";
 import { normalizarCodigoMarcacion } from "@/lib/esdomed/catalogo-plan";
+import { useAuth } from "@/contexts/AuthContext";
+import { cargarPersonalGestion, filasVisiblesPlan, vePermisosDeGestion } from "@/lib/esdomed/permisos-plan";
 import {
   MIN_DIA,
   buscarFila,
@@ -77,6 +79,9 @@ export interface Jornada {
 
 export function useJornadaEquipo(habilitado: boolean): Jornada {
   const ahora = useAhora();
+  const { profile } = useAuth();
+  const viewerUid = profile?.uid ?? null;
+  const viewerRole = profile?.role ?? null;
   const claveHoy = `${ahora.getFullYear()}-${ahora.getMonth()}-${ahora.getDate()}`;
   const hoy = useMemo(() => {
     const [a, m, d] = claveHoy.split("-").map(Number);
@@ -95,27 +100,34 @@ export function useJornadaEquipo(habilitado: boolean): Jornada {
     if (!habilitado) return;
     let vigente = true;
     const periodos = clavePeriodos.split(",");
-    Promise.all(
-      periodos.map(async (p) => {
-        try {
-          return { p, plan: await leerPlan(p), fallo: false };
-        } catch {
-          return { p, plan: null, fallo: true };
-        }
-      }),
-    ).then((res) => {
+    // Los permisos de admin y asistente no se le muestran al personal operativo.
+    const gestion = vePermisosDeGestion(viewerRole) ? Promise.resolve(null) : cargarPersonalGestion().catch(() => null);
+    Promise.all([
+      gestion,
+      Promise.all(
+        periodos.map(async (p) => {
+          try {
+            return { p, plan: await leerPlan(p), fallo: false };
+          } catch {
+            return { p, plan: null, fallo: true };
+          }
+        }),
+      ),
+    ]).then(([personalGestion, res]) => {
       if (!vigente) return;
       const periodoHoy = fechaPlan(hoy).periodo;
+      const visible = (plan: PlanTrabajo | null): PlanTrabajo | null =>
+        plan && { ...plan, filas: filasVisiblesPlan(plan.filas, { uid: viewerUid, role: viewerRole }, personalGestion) };
       setLeido({
         clave: clavePeriodos,
-        planes: Object.fromEntries(res.map((r) => [r.p, r.plan])),
+        planes: Object.fromEntries(res.map((r) => [r.p, visible(r.plan)])),
         error: res.some((r) => r.fallo && r.p === periodoHoy),
       });
     });
     return () => {
       vigente = false;
     };
-  }, [habilitado, clavePeriodos, hoy]);
+  }, [habilitado, clavePeriodos, hoy, viewerUid, viewerRole]);
 
   const actual = leido?.clave === clavePeriodos ? leido : null;
   return {

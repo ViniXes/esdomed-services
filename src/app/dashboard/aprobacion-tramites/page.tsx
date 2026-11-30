@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { collection, query, orderBy, getDocs, getDoc, doc, updateDoc, runTransaction, Timestamp, limit, where, type QueryConstraint } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle, CalendarCheck, CheckCircle2, ChevronRight, Inbox, List, MessageSquareText,
   Paperclip, RefreshCw, Search, X,
@@ -63,7 +64,7 @@ let cacheEmpleados: Empleado[] | null = null;
 const SELECT_CLS =
   "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
 
-export default function AprobacionTramitesPage() {
+function GestionTramites() {
   const { user, profile } = useAuth();
   // Los permisos personales (A1/A2) los aprueba o rechaza solo el admin; el
   // asistente administrativo resuelve los demás trámites (firestore.rules valida lo mismo).
@@ -1008,3 +1009,17 @@ function TablaTramites({ items, onAbrir, puedeResolver }: {
   );
 }
 
+
+// Gestión de Trámites ve los trámites de TODO el personal: solo el admin y el
+// asistente ESDOMED (igual que firestore.rules). El resto del personal ve solo
+// los suyos en Mis trámites; si abre esta dirección a mano, vuelve al panel.
+export default function AprobacionTramitesPage() {
+  const { profile, loading } = useAuth();
+  const router = useRouter();
+  const permitido = profile?.role === "admin" || profile?.role === "asistente_esdomed";
+  useEffect(() => {
+    if (!loading && !permitido) router.replace("/dashboard");
+  }, [loading, permitido, router]);
+  if (!permitido) return null;
+  return <GestionTramites />;
+}
