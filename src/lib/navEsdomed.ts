@@ -128,6 +128,8 @@ const MENU_ESDOMED: SeccionNav[] = [
       { href: "/dashboard/reportes/tablas-totales", label: "Tablas totales", icon: LayoutGrid },
       { href: "/dashboard/reportes/ocupacion-camas", label: "Ocupación de camas", icon: BedDouble },
       { href: "/dashboard/reportes/traslados", label: "Traslados de cama", icon: ArrowRightLeft },
+      // Datos mensuales de UCI / UCIN para copiar a la hoja de indicadores en Drive.
+      { href: "/dashboard/reportes/matriz-uci", label: "Matriz UCI para Drive", icon: Activity, visibleSi: esAdmin },
       { href: "/dashboard/productividad/esdomed", label: "Productividad", icon: TrendingUp },
     ],
   },

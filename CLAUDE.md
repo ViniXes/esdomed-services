@@ -337,6 +337,10 @@ Dos trabajadoras sociales (una de Cardiología con Tórax y Cardiovascular, otra
   - No se lee el padrón `personas` ni se toca el lector de citas (el reporte del SIS trae teléfono, responsable y dirección, pero el turnero los descarta a propósito). Regla para código nuevo: no copiar esos datos del reporte al directorio sin que el usuario lo pida.
 - **Prueba.** `node scripts/test-trabajo-social-ce.mjs`.
 
+### Matriz UCI para Drive
+
+`/dashboard/reportes/matriz-uci` (Reportes → "Matriz UCI para Drive", **solo admin**; pedido del usuario, 2026-11-30): los 14 indicadores mensuales que se digitan a mano en la hoja "EL SALVADOR Base Indicadores 2026", pestaña **Datos 2026**, con botones para copiar un bloque o una fila de los meses elegidos. En la hoja van en las filas 83–94 y 145–146, columnas D (enero) a O (diciembre). **La hoja lleva solo UCI**; UCIN se consulta con el cambiador para cuando la pidan y **nunca se mezclan** (decisión del usuario). La indicación de celda donde pegar sale solo con el total de UCI de 2026. Filas, orden y números de fila están en `src/lib/matrizDriveCuidadosCriticos.ts` (si la hoja cambia, se corrigen ahí). Los conteos son los de Indicadores (`conteosMensuales()`), salvo las filas "CVC o VM" y úlceras, que cuentan **pacientes únicos** (Indicadores suma las dos marcas de úlcera). Lee las fichas solo al presionar Consultar. Prueba: `node scripts/test-matriz-drive-uci.mjs`.
+
 ### Navegación (menú lateral) — registro declarativo
 
 Los menús de médico, comité de lesiones, Psicología, Trabajo Social y el dashboard de ESDOMED/admin (más DIMES y el jefe UCI que entra ahí) se declaran en `src/lib/navRegistro.ts` (tipos `EntradaNav`/`SeccionNav`, `construirMenu`, `rutaVetada`); cada portal tiene su archivo (`navMedico`, `navPsicologia`, `navTrabajoSocial`, `navEsdomed`) y las vistas del comité se definen UNA vez en `navComiteLesiones` (las reusan los tres). Reglas para código nuevo:

@@ -146,6 +146,10 @@ interface ConteosMensuales {
   hipertension: { egresos: number; muertes: number };
   episodiosNavm: number;
   diasVmi: number;
+  // Uniones por ficha para la matriz de Drive: quien cumple las dos cuenta una vez.
+  egresosConUlcera: number;
+  pacientesCvcOVm: number;
+  complicacionesCvcOVm: number;
 }
 
 const INDICADORES_BASE = [
@@ -304,6 +308,9 @@ function sumarConteos(conteos: ConteosMensuales[]) {
     hipertension: sumarGrupoDiagnostico(acumulado.hipertension, item.hipertension),
     episodiosNavm: acumulado.episodiosNavm + item.episodiosNavm,
     diasVmi: acumulado.diasVmi + item.diasVmi,
+    egresosConUlcera: acumulado.egresosConUlcera + item.egresosConUlcera,
+    pacientesCvcOVm: acumulado.pacientesCvcOVm + item.pacientesCvcOVm,
+    complicacionesCvcOVm: acumulado.complicacionesCvcOVm + item.complicacionesCvcOVm,
   }), conteoVacio());
 
   return total;
@@ -357,6 +364,9 @@ function conteoVacio(): ConteosMensuales {
     hipertension: { egresos: 0, muertes: 0 },
     episodiosNavm: 0,
     diasVmi: 0,
+    egresosConUlcera: 0,
+    pacientesCvcOVm: 0,
+    complicacionesCvcOVm: 0,
   };
 }
 
@@ -461,7 +471,7 @@ function indicador(
   };
 }
 
-function conteosMensuales(
+export function conteosMensuales(
   fichas: FichaCuidadosCriticos[],
   parametros: { anio: number; mes: number; servicio: string; tipo?: TipoMedicoCuidadosCriticos | "todos"; camasAsignadas: number }
 ): ConteosMensuales {
@@ -491,7 +501,8 @@ function conteosMensuales(
   );
   const pacientesVm = fichasMes.filter(recibioVm).length;
   const fichasEgresoVm = fichasEgresoMes.filter(recibioVm);
-  const pacientesCvc = fichasMes.filter(ficha => si(ficha.datos?.colocacion_cvc_antes_de_uci) || si(ficha.datos?.colocacion_cvc_en_uci)).length;
+  const tieneCvc = (ficha: FichaCuidadosCriticos) => si(ficha.datos?.colocacion_cvc_antes_de_uci) || si(ficha.datos?.colocacion_cvc_en_uci);
+  const pacientesCvc = fichasMes.filter(tieneCvc).length;
   const pacientesStu = fichasMes.filter(ficha => si(ficha.datos?.coloc_stu_previo_uci) || si(ficha.datos?.coloc_stu_en_uci)).length;
   const neumoniasIaas = fichasMes.filter(ficha => (
     si(ficha.datos?.neumonia_nosocom) || si(ficha.datos?.neum_asoci_a_vm)
@@ -564,6 +575,13 @@ function conteosMensuales(
     hipertension: diagnosticoGrupo(fichasEgresoMes, ["hipertension", "hipertens"]),
     episodiosNavm: cuentaSi(fichasMes, "neum_asoci_a_vm"),
     diasVmi: suma(fichasMes, "vmi_dias"),
+    egresosConUlcera: fichasEgresoMes.filter(ficha => (
+      si(ficha.datos?.ulceras_ppor_decubito_desarrolladas_en_uci) || si(ficha.datos?.alta_con_ulcera)
+    )).length,
+    pacientesCvcOVm: fichasMes.filter(ficha => tieneCvc(ficha) || recibioVm(ficha)).length,
+    complicacionesCvcOVm: fichasMes.filter(ficha => (
+      si(ficha.datos?.complicaciones_por_colocacion_cvc) || si(ficha.datos?.complicaciones_pleuro_pulmonares_por_vm)
+    )).length,
   };
 }
 
