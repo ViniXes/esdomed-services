@@ -51,6 +51,11 @@ export interface UserProfile {
   // Solo rol trabajo_social: consulta (sin registrar) lo de Trabajo Social de
   // Consulta Externa. Se marca POR PERSONA desde /dashboard/usuarios (lo escribe la API).
   supervisaTSCE?: boolean;
+  // Marca por persona (pedido del usuario, 2026-12-01: Juan Carlos Miranda
+  // gestiona los permisos de Benjamín Cardoza). uids a cuyo nombre puede
+  // presentar trámites en Mis trámites; el trámite guarda `presentadoPor`.
+  // La valida firestore.rules. Se escribe por script (no hay pantalla).
+  gestionaTramitesDe?: string[];
   // Aceptación de los términos y condiciones de uso. Si la versión no coincide con
   // la vigente (TERMINOS_VERSION), se vuelve a pedir la aceptación al ingresar.
   terminosAceptados?: { version: string; fecha: Date };
@@ -1825,7 +1830,9 @@ export interface TramitePersonal {
   categoria: CategoriaTramitePersonal;
   empleadoId: string;
   empleadoNombre: string;
-  
+  // Solo si otra persona lo presentó a nombre del empleado (gestionaTramitesDe).
+  presentadoPor?: { uid: string; nombre: string; en: unknown };
+
   // Documentos
   documentoUrl?: string;    // legado: un solo adjunto
   documentoNombre?: string; // legado

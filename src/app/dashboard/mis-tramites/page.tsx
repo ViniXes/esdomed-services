@@ -8,7 +8,7 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage
 import { db, storage } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { FileText, Plus, Upload, X, CheckCircle2, Clock, File, Pencil, AlertTriangle, Paperclip, Printer, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2, Repeat, Lock } from "lucide-react";
-import type { TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal, PlanTrabajo, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
+import type { UserProfile, TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal, PlanTrabajo, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { getHorario, esMarcaEspecial, labelMarca } from "@/lib/esdomed/horarios";
 import { filaDeUsuario, formatPeriodo, labelPeriodo, parsePeriodo, PERIODO_ACTUAL } from "@/lib/esdomed/plan";
@@ -195,6 +195,48 @@ function MisTramitesVista() {
   const [filesAdjuntar, setFilesAdjuntar] = useState<File[]>([]);
   const adjuntarInputRef = useRef<HTMLInputElement>(null);
 
+  // Presentar a nombre de otra persona (marca gestionaTramitesDe, p. ej. Juan
+  // Carlos Miranda por Benjamín Cardoza). titularId vacío = a nombre propio.
+  const gestionados = profile?.gestionaTramitesDe ?? [];
+  const claveGestionados = gestionados.join(",");
+  const gestionaAdmin = gestionados.length > 0;
+  const [adminsGestion, setAdminsGestion] = useState<UserProfile[]>([]);
+  const [titularId, setTitularId] = useState("");
+  const titular: UserProfile | null = (titularId && adminsGestion.find((a) => a.uid === titularId)) || profile;
+  const aNombreDeOtro = !!titular && !!profile && titular.uid !== profile.uid;
+  const [presentados, setPresentados] = useState<TramitePersonal[]>([]);
+
+  useEffect(() => {
+    if (!gestionaAdmin || !profile) return;
+    let vivo = true;
+    Promise.all(claveGestionados.split(",").map((id) => getDoc(doc(db, "usuarios", id))))
+      .then((snaps) => {
+        if (!vivo) return;
+        setAdminsGestion(
+          snaps
+            .filter((d) => d.exists())
+            .map((d) => ({ ...(d.data() as UserProfile), uid: d.id }))
+            .filter((u) => u.activo !== false && u.uid !== profile.uid)
+            .sort((a, b) => a.nombre.localeCompare(b.nombre, "es")),
+        );
+      })
+      .catch((err) => console.error("No se pudo cargar a quiénes gestiona", err));
+    return () => { vivo = false; };
+  }, [gestionaAdmin, claveGestionados, profile]);
+
+  // Los que presentó a nombre de otros: también salen en su lista.
+  useEffect(() => {
+    if (!gestionaAdmin || !user) return;
+    const q = query(collection(db, "tramites_personal"), where("presentadoPor.uid", "==", user.uid));
+    return onSnapshot(q, (snap) => {
+      setPresentados(snap.docs.map((d) => ({ id: d.id, ...d.data() } as TramitePersonal)).filter((t) => t.empleadoId !== user.uid));
+    }, (err) => console.error("No se pudieron cargar los trámites presentados", err));
+  }, [gestionaAdmin, user]);
+
+  const listaTramites = [...tramites, ...presentados].sort(
+    (a, b) => (toDate(b.creadoEn)?.getTime() ?? 0) - (toDate(a.creadoEn)?.getTime() ?? 0),
+  );
+
   useEffect(() => {
     if (!user) return;
     const q = query(
@@ -248,7 +290,7 @@ function MisTramitesVista() {
 
   const filaDe = (periodo: string): FilaPlanTrabajo | undefined => {
     const plan = planes?.[periodo];
-    return plan && profile ? filaDeUsuario(plan, profile) : undefined;
+    return plan && titular ? filaDeUsuario(plan, titular) : undefined;
   };
 
   const filaSel = filaDe(periodoSel);
@@ -385,18 +427,19 @@ function MisTramitesVista() {
           actualizadoEn: Timestamp.now(),
         });
         // Adjuntos quitados durante la edición: se borran de Storage (mejor esfuerzo).
-        const original = tramites.find(t => t.id === editId);
+        const original = listaTramites.find(t => t.id === editId);
         if (original) {
           await eliminarArchivos(docsDe(original).filter(d => !documentos.some(a => a.url === d.url)));
         }
       } else {
         const payload: Record<string, unknown> = {
           categoria,
-          empleadoId: user.uid,
-          empleadoNombre: profile.nombre,
+          empleadoId: titular?.uid ?? user.uid,
+          empleadoNombre: titular?.nombre ?? profile.nombre,
           estado: esPermiso ? "pendiente" : "subido",
           creadoEn: Timestamp.now(),
         };
+        if (aNombreDeOtro) payload.presentadoPor = { uid: user.uid, nombre: profile.nombre, en: Timestamp.now() };
         if (notas.trim()) payload.notas = notas.trim();
         if (documentos.length) payload.documentos = documentos;
         if (datos) {
@@ -414,7 +457,7 @@ function MisTramitesVista() {
         tipo: "exito",
         mensaje: fueEdicion
           ? "Tu solicitud se actualizó correctamente."
-          : "Tu trámite se envió correctamente.",
+          : aNombreDeOtro ? `El trámite se envió a nombre de ${titular?.nombre}.` : "Tu trámite se envió correctamente.",
       });
     } catch (err) {
       console.error(err);
@@ -496,6 +539,7 @@ function MisTramitesVista() {
     setPeriodoSel(PERIODO_ACTUAL);
     setModoManual(false);
     setReclamo(null);
+    setTitularId("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
@@ -555,7 +599,7 @@ function MisTramitesVista() {
         <div className="flex justify-center py-12">
           <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
         </div>
-      ) : tramites.length === 0 ? (
+      ) : listaTramites.length === 0 ? (
         <div className="rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 px-6 py-16 text-center bg-white/50 dark:bg-slate-900/50">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mb-4 shadow-sm">
             <FileText size={28} />
@@ -567,7 +611,7 @@ function MisTramitesVista() {
         </div>
       ) : (
         <div className="space-y-3">
-          {tramites.map(t => {
+          {listaTramites.map(t => {
             const isAprobacion = REQUIERE_APROBACION(t.categoria);
             const fecha = toDate(t.creadoEn) ?? new Date();
             const docs = docsDe(t);
@@ -593,6 +637,13 @@ function MisTramitesVista() {
                   <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
                     {CATEGORIAS[t.categoria]}
                   </h3>
+                  {t.presentadoPor && (
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {t.empleadoId === user?.uid
+                        ? `Lo presentó ${t.presentadoPor.nombre} a tu nombre`
+                        : `A nombre de ${t.empleadoNombre}`}
+                    </p>
+                  )}
 
                   {isAprobacion && (t.fechaInicio || t.horas) && (
                     <div className="mt-2 flex flex-wrap gap-3">
@@ -721,7 +772,7 @@ function MisTramitesVista() {
                 ))}
               </div>
               <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Paso {Math.min(paso, totalPasos)} de {totalPasos} · {paso === 1 ? "Tipo de trámite" : paso === 2 ? (esPermiso ? "Tus turnos y el tiempo" : "Documentos") : "Respaldo y envío"}
+                Paso {Math.min(paso, totalPasos)} de {totalPasos} · {paso === 1 ? "Tipo de trámite" : paso === 2 ? (esPermiso ? (aNombreDeOtro ? "Turnos y el tiempo" : "Tus turnos y el tiempo") : "Documentos") : "Respaldo y envío"}
               </p>
             </div>
 
@@ -729,6 +780,26 @@ function MisTramitesVista() {
               {/* ── Paso 1: tipo de trámite ── */}
               {paso === 1 && (
                 <div className="space-y-5">
+                  {gestionaAdmin && !editId && adminsGestion.length > 0 && (
+                    <label className="block">
+                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">A nombre de</span>
+                      <select
+                        value={titularId}
+                        onChange={(e) => { setTitularId(e.target.value); setDiasSel([]); setFraccion(false); }}
+                        className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                      >
+                        <option value="">Yo ({profile?.nombre})</option>
+                        {adminsGestion.map((a) => (
+                          <option key={a.uid} value={a.uid}>{a.nombre}</option>
+                        ))}
+                      </select>
+                      {aNombreDeOtro && (
+                        <span className="mt-1.5 block text-xs text-slate-500 dark:text-slate-400">
+                          Se usan los turnos de {titular?.nombre} y queda registrado que lo presentaste tú.
+                        </span>
+                      )}
+                    </label>
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {TARJETAS_PERMISO.map(({ cat, icono: Icono, titulo, texto }) => (
                       <button
@@ -791,7 +862,7 @@ function MisTramitesVista() {
                   ) : !filaSel ? (
                     <div className="rounded-2xl border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/30 p-5 text-center">
                       <p className="text-sm font-bold text-amber-800 dark:text-amber-300 mb-1">
-                        {planes?.[periodoSel] ? "No apareces en el plan de este mes" : "Aún no hay plan de trabajo publicado para este mes"}
+                        {planes?.[periodoSel] ? (aNombreDeOtro ? `${titular?.nombre} no aparece en el plan de este mes` : "No apareces en el plan de este mes") : "Aún no hay plan de trabajo publicado para este mes"}
                       </p>
                       <p className="text-xs text-amber-700 dark:text-amber-400">
                         Puedes revisar otro mes o ingresar las fechas manualmente.

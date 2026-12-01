@@ -984,7 +984,15 @@ service cloud.firestore {
     // sus compañeros (corregido 2026-11-30: antes isEsdomed() los leía todos).
     match /tramites_personal/{id} {
       allow read:   if isAuth() && (resource.data.empleadoId == uid() || isAsistenteEsdomed() || isAdmin());
-      allow create: if isAuth() && request.resource.data.empleadoId == uid();
+      // Además, quien tiene en su perfil la lista `gestionaTramitesDe` (Juan
+      // Carlos Miranda por Benjamín Cardoza, 2026-12-01) presenta trámites a
+      // nombre de esas personas, firmando `presentadoPor` con su propio uid.
+      allow create: if isAuth() && (
+        request.resource.data.empleadoId == uid()
+        || (isAdmin()
+          && request.resource.data.empleadoId in get(/databases/$(database)/documents/usuarios/$(uid())).data.get('gestionaTramitesDe', [])
+          && request.resource.data.presentadoPor.uid == uid())
+      );
       // Revisores resuelven cualquier trámite. El dueño:
       //  - puede editar el suyo mientras NO esté aprobado (un rechazado se
       //    reenvía volviendo a 'subido'/'pendiente'), sin tocar la revisión;
