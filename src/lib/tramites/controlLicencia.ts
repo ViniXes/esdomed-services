@@ -52,15 +52,25 @@ const FORMATO_POR_CATEGORIA: Partial<Record<CategoriaTramitePersonal, { conSueld
 /** Dependencia que va en todos los formatos: el personal de Trámites es de ESDOMED. */
 export const DEPENDENCIA_LICENCIA = "ESDOMED";
 
+type TramiteParaLicencia = Pick<TramitePersonal, "categoria" | "estado" | "fechaInicio" | "fechaFin">;
+
+/** Permiso de los que llevan formato (A.1, A.2, A.4) y con fechas. */
+const esPermisoConFormato = (t: TramiteParaLicencia): boolean =>
+  !!FORMATO_POR_CATEGORIA[t.categoria] && !!toDate(t.fechaInicio) && !!toDate(t.fechaFin);
+
 /**
- * ¿Este trámite admite el formato? Solo los permisos con fechas que siguen
- * vivos: uno rechazado o anulado no se imprime.
+ * ¿Este trámite admite el formato? Solo los permisos **aprobados**: el formato
+ * se lleva firmado a RRHH, así que uno pendiente no se imprime (pedido del
+ * usuario, 2026-12-01: se imprimieron permisos sin aprobar). Tampoco uno
+ * rechazado o anulado. Es el único candado: lo usan los botones y la pantalla
+ * de impresión, así que tampoco se llega por el enlace directo.
  */
-export const admiteControlLicencia = (t: Pick<TramitePersonal, "categoria" | "estado" | "fechaInicio" | "fechaFin">): boolean =>
-  !!FORMATO_POR_CATEGORIA[t.categoria] &&
-  (t.estado === "pendiente" || t.estado === "aprobado") &&
-  !!toDate(t.fechaInicio) &&
-  !!toDate(t.fechaFin);
+export const admiteControlLicencia = (t: TramiteParaLicencia): boolean =>
+  esPermisoConFormato(t) && t.estado === "aprobado";
+
+/** Permiso que tendrá formato cuando se apruebe (para avisarlo en vez del botón). */
+export const esperaAprobacionParaLicencia = (t: TramiteParaLicencia): boolean =>
+  esPermisoConFormato(t) && t.estado === "pendiente";
 
 /** Pantalla del formato para esos trámites (en el orden dado). */
 export const rutaControlLicencia = (ids: string[]) =>

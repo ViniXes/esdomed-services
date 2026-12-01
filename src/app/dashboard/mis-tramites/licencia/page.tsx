@@ -18,7 +18,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import type { PlanTrabajo, TramitePersonal, UserProfile } from "@/types";
 import { filaDeUsuario } from "@/lib/esdomed/plan";
-import { admiteControlLicencia, datosControlLicencia } from "@/lib/tramites/controlLicencia";
+import { admiteControlLicencia, datosControlLicencia, esperaAprobacionParaLicencia } from "@/lib/tramites/controlLicencia";
 import { periodosParaTramos, tramosDelPermiso, type TramoLicencia } from "@/lib/tramites/tramosLicencia";
 import { ControlLicenciaPrintLayout } from "@/components/tramites/ControlLicenciaPrintLayout";
 
@@ -49,6 +49,8 @@ function ControlLicenciaVista() {
 
   // Lo leído de Firestore; los controles se arman abajo según `incluirHoras`.
   const [permisos, setPermisos] = useState<{ t: TramitePersonal; empleado: { nombre: string; codigoMarcacion?: string }; tramos: TramoLicencia[] | null }[] | null>(null);
+  // Permisos pedidos que siguen pendientes: no se imprimen hasta que se aprueben.
+  const [sinAprobar, setSinAprobar] = useState(0);
   const [emision] = useState(() => new Date());
   // Los días completos van sin hora de inicio ni fin, salvo que se pidan.
   const [incluirHoras, setIncluirHoras] = useState(false);
@@ -58,7 +60,7 @@ function ControlLicenciaVista() {
     if (!profile) return;
     let cancelado = false;
     (async () => {
-      const tramites = (
+      const encontrados = (
         await Promise.all(
           ids.map((id) =>
             getDoc(doc(db, "tramites_personal", id))
@@ -66,7 +68,10 @@ function ControlLicenciaVista() {
               .catch(() => null),
           ),
         )
-      ).filter((t): t is TramitePersonal => !!t && admiteControlLicencia(t));
+      ).filter((t): t is TramitePersonal => !!t);
+      // Solo los aprobados se imprimen; los pendientes se cuentan para decirlo.
+      const tramites = encontrados.filter(admiteControlLicencia);
+      const pendientes = encontrados.filter(esperaAprobacionParaLicencia).length;
 
       // Nombre y código salen del perfil del empleado (el admin imprime los de otros).
       const empleados = new Map<string, { uid: string; nombre: string; codigoMarcacion?: string }>();
@@ -102,7 +107,10 @@ function ControlLicenciaVista() {
         );
         return { t, empleado, tramos: tramosDelPermiso(t, filas) };
       });
-      if (!cancelado) setPermisos(leidos);
+      if (!cancelado) {
+        setSinAprobar(pendientes);
+        setPermisos(leidos);
+      }
     })().catch((e) => {
       if (!cancelado) setError(`No se pudo armar el formato: ${e instanceof Error ? e.message : "error"}`);
     });
@@ -123,7 +131,10 @@ function ControlLicenciaVista() {
     return (
       <Pantalla>
         <p className="mb-3 max-w-md text-center text-sm text-slate-600 dark:text-slate-300">
-          {error ?? "Este trámite no admite el formato: solo aplica a permisos con goce, sin goce o compensatorios, pendientes o aprobados."}
+          {error ??
+            (sinAprobar > 0
+              ? "Este permiso todavía no está aprobado. El formato de Control de Licencia se puede imprimir cuando administración lo apruebe."
+              : "Este trámite no admite el formato: solo aplica a permisos con goce, sin goce o compensatorios ya aprobados.")}
         </p>
         <button onClick={() => router.push(volver)} className="text-sm text-blue-600 hover:underline dark:text-blue-400">
           ← Volver

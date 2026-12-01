@@ -20,10 +20,12 @@ function cargar(ruta, modulos) {
 const toDate = (v) => (v instanceof Date ? v : v ? new Date(v) : undefined);
 const helpers = { toDate };
 const horarios = cargar("../src/lib/esdomed/horarios.ts", {});
+const catalogoPlan = cargar("../src/lib/esdomed/catalogo-plan.ts", { "@/lib/esdomed/horarios": horarios });
 const permisosPlan = cargar("../src/lib/esdomed/permisos-plan.ts", {
   "@/lib/firestoreMeter": {},
   "@/lib/firebase": {},
   "@/lib/esdomed/horarios": horarios,
+  "@/lib/esdomed/catalogo-plan": catalogoPlan,
   "@/lib/pacientes/helpers": helpers,
 });
 const tramosMod = cargar("../src/lib/tramites/tramosLicencia.ts", {
@@ -173,5 +175,24 @@ tramos = tramosDelPermiso(
   { "2026-12": { ...filaAdmin, asignaciones: conPer, permisos: mixto } },
 );
 assert.deepEqual(tramos.map((t) => [t.horas, t.diasCompletos]), [[16, 2], [20, null]]);
+
+// 11. Solo un permiso aprobado tiene formato; el pendiente lo tendrá al aprobarse.
+const conFechas = { categoria: "A1_permiso_con_goce", fechaInicio: fecha(17, 6, 30), fechaFin: fecha(17, 14, 30) };
+assert.equal(licencia.admiteControlLicencia({ ...conFechas, estado: "aprobado" }), true);
+for (const estado of ["pendiente", "rechazado", "anulado", "subido"]) {
+  assert.equal(licencia.admiteControlLicencia({ ...conFechas, estado }), false, `${estado} no se imprime`);
+}
+assert.equal(licencia.esperaAprobacionParaLicencia({ ...conFechas, estado: "pendiente" }), true);
+for (const estado of ["aprobado", "rechazado", "anulado"]) {
+  assert.equal(licencia.esperaAprobacionParaLicencia({ ...conFechas, estado }), false);
+}
+// Las tres categorías con formato, y ninguna otra aunque esté aprobada.
+for (const categoria of ["A1_permiso_con_goce", "A2_permiso_sin_goce", "A4_compensatorio"]) {
+  assert.equal(licencia.admiteControlLicencia({ ...conFechas, categoria, estado: "aprobado" }), true);
+}
+assert.equal(licencia.admiteControlLicencia({ ...conFechas, categoria: "E_inconsistencia_marcacion", estado: "aprobado" }), false);
+// Un compensatorio viejo, sin fechas, no tiene formato ni lo espera.
+assert.equal(licencia.admiteControlLicencia({ categoria: "A4_compensatorio", estado: "aprobado" }), false);
+assert.equal(licencia.esperaAprobacionParaLicencia({ categoria: "A4_compensatorio", estado: "pendiente" }), false);
 
 console.log("OK: formato de licencia por tramos y en días");

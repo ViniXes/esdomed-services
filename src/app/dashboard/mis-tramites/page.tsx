@@ -7,7 +7,7 @@ import { collection, query, where, orderBy, onSnapshot, addDoc, updateDoc, doc, 
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import { FileText, Plus, Upload, X, CheckCircle2, Clock, File, Pencil, AlertTriangle, Paperclip, Printer, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2, Repeat } from "lucide-react";
+import { FileText, Plus, Upload, X, CheckCircle2, Clock, File, Pencil, AlertTriangle, Paperclip, Printer, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2, Repeat, Lock } from "lucide-react";
 import type { TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal, PlanTrabajo, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { getHorario, esMarcaEspecial, labelMarca } from "@/lib/esdomed/horarios";
@@ -16,7 +16,7 @@ import { esPermisoPersonal, minutosDeEtiqueta } from "@/lib/esdomed/permisos-pla
 import { fechaCorta, formatoDinero } from "@/lib/inconsistenciasMarcacion/analisis";
 import { rutaHojaInconsistencia } from "@/lib/inconsistenciasMarcacion/formato";
 import { faltaRecibidoRrhh } from "@/lib/tramitesPersonal";
-import { admiteControlLicencia, rutaControlLicencia } from "@/lib/tramites/controlLicencia";
+import { admiteControlLicencia, esperaAprobacionParaLicencia, rutaControlLicencia } from "@/lib/tramites/controlLicencia";
 
 const toLocalInput = (val: unknown): string => {
   const d = toDate(val);
@@ -687,6 +687,12 @@ function MisTramitesVista() {
                     >
                       <Printer size={14} /> Formato de licencia
                     </Link>
+                  )}
+                  {esperaAprobacionParaLicencia(t) && (
+                    // Sin aprobar no hay formato: se avisa para que no lo busquen.
+                    <p className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 md:max-w-[220px] md:justify-end md:text-right">
+                      <Lock size={12} className="shrink-0" aria-hidden="true" /> El formato de licencia se habilita al aprobarse
+                    </p>
                   )}
                 </div>
               </div>
