@@ -1,0 +1,408 @@
+/* Los adornos van encima del contenedor y no le ocupan espacio. */
+.decoracion {
+  /* Cuánto mide una unidad del dibujo: lo decide el contenedor. */
+  --u: var(--adorno-u, 1px);
+  --uh: var(--adorno-hilo-u, 1px);
+  position: absolute;
+  inset: 0;
+  /* Por delante del contenido, salvo que el contenedor pida otra cosa con
+     --adorno-z (la pantalla de llamados los manda detrás del texto). */
+  z-index: var(--adorno-z, 2);
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  user-select: none;
+}
+
+.degradados {
+  position: absolute;
+}
+
+/* El hilo nace en la esquina y se desvanece hacia la izquierda. Va volteado para
+   que el dibujo empiece completo desde la derecha, sea cual sea el ancho. */
+.hilo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: calc(16 * var(--uh));
+  overflow: hidden;
+  transform: scaleX(-1);
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 26%, transparent 84%);
+  mask-image: linear-gradient(to right, #000 0, #000 26%, transparent 84%);
+}
+
+.hilo svg {
+  display: block;
+  width: calc(2480 * var(--uh));
+  max-width: none;
+  height: 100%;
+}
+
+.guirnalda,
+.luces {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(170 * var(--u));
+  height: calc(104 * var(--u));
+}
+
+.guirnalda {
+  filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .35));
+}
+
+.escenario {
+  position: absolute;
+  top: calc(6 * var(--u));
+  right: 0;
+  width: calc(86 * var(--u));
+  height: calc(172 * var(--u));
+}
+
+.esferas,
+.grinch,
+.jack {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.esferas {
+  filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .3));
+}
+
+/* Al aparecer, las esferas se mecen una vez y quedan quietas. */
+.asentarOro,
+.asentarAzul,
+.tiron,
+.recibir,
+.roce,
+.roceJack {
+  transform-box: view-box;
+}
+
+.asentarOro,
+.tiron,
+.recibir {
+  transform-origin: 30px 0;
+}
+
+.asentarAzul,
+.roce,
+.roceJack {
+  transform-origin: 64px 0;
+}
+
+.asentarOro {
+  animation: asentar 2600ms ease-in-out both;
+}
+
+.asentarAzul {
+  animation: asentar 3000ms ease-in-out 140ms both;
+}
+
+@keyframes asentar {
+  0% { transform: rotate(5deg); }
+  22% { transform: rotate(-3.4deg); }
+  44% { transform: rotate(2.1deg); }
+  64% { transform: rotate(-1.2deg); }
+  82% { transform: rotate(.5deg); }
+  100% { transform: rotate(0); }
+}
+
+/* Algunas luces de la guirnalda titilan despacio, cada grupo a su ritmo. */
+.titilaUno {
+  animation: titilar 4200ms ease-in-out infinite;
+}
+
+.titilaDos {
+  animation: titilar 5400ms ease-in-out 900ms infinite;
+}
+
+.titilaTres {
+  animation: titilar 4800ms ease-in-out 2100ms infinite;
+}
+
+.destello {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: destellar 6400ms ease-in-out infinite;
+}
+
+@keyframes titilar {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .38; }
+}
+
+@keyframes destellar {
+  0%, 100% { opacity: .9; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.68); }
+}
+
+/* Aviso: las luces se encienden en ola, de la punta de la rama a la esquina,
+   y el hilo brilla con ellas. Dos pasadas y vuelven a su ritmo. */
+.avisa {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: avisar 900ms ease-in-out 2 both;
+}
+
+.hiloAvisa {
+  animation: avisarHilo 900ms ease-in-out 2 both;
+}
+
+@keyframes avisar {
+  0%, 100% { transform: scale(1); }
+  45% { transform: scale(1.9); }
+}
+
+@keyframes avisarHilo {
+  0%, 100% { filter: brightness(1) drop-shadow(0 0 0 rgb(255 216 138 / 0)); }
+  45% { filter: brightness(1.45) drop-shadow(0 0 calc(3 * var(--uh)) rgb(255 216 138 / .85)); }
+}
+
+.esferaRobada {
+  opacity: 0;
+}
+
+/* ── Grinch: entra, alcanza la esfera dorada y se la lleva ───────────────── */
+.visitante {
+  animation: visita 4000ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.brazo {
+  transform-box: view-box;
+  transform-origin: 76px 105px;
+  animation: alcanzar 4000ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.mirada {
+  animation: mirar 4000ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.esferaRobandose {
+  animation: descolgar 4000ms linear both;
+}
+
+.botin {
+  animation: llevar 4000ms linear both;
+}
+
+/* El hilo da el tirón cuando le arrancan la esfera y queda meciéndose vacío. */
+.tiron {
+  animation: tiron 4000ms ease-in-out both;
+}
+
+/* Al irse, el Grinch roza la otra esfera. */
+.roce {
+  animation: roce 4000ms ease-in-out both;
+}
+
+/* Devolución: el mismo recorrido, pero llega con la esfera en la mano y la
+   deja colgada. Cambia solo en qué momento se ve cada esfera. */
+.botinDevuelto {
+  animation: descolgar 4000ms linear both;
+}
+
+.esferaVolviendo {
+  animation: llevar 4000ms linear both;
+}
+
+.recibirDeVuelta {
+  transform-box: view-box;
+  transform-origin: 30px 0;
+  animation: recibir 4000ms ease-in-out both;
+}
+
+@keyframes visita {
+  0%, 5% { transform: translateX(110%); opacity: 0; }
+  18%, 33% { transform: translateX(20%); opacity: 1; }
+  46%, 73% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(110%); opacity: 0; }
+}
+
+@keyframes alcanzar {
+  0%, 33% { transform: rotate(-32deg); }
+  49%, 64% { transform: rotate(0); }
+  78%, 100% { transform: rotate(-18deg); }
+}
+
+@keyframes mirar {
+  0%, 19%, 38%, 100% { transform: translateX(0); }
+  24%, 29% { transform: translateX(-2px); }
+  33% { transform: translateX(1px); }
+}
+
+@keyframes descolgar {
+  0%, 51.99% { opacity: 1; }
+  52%, 100% { opacity: 0; }
+}
+
+@keyframes llevar {
+  0%, 51.99% { opacity: 0; }
+  52%, 100% { opacity: 1; }
+}
+
+@keyframes tiron {
+  0%, 49% { transform: rotate(0); }
+  52% { transform: rotate(-5deg); }
+  57% { transform: rotate(9deg); }
+  63% { transform: rotate(-6deg); }
+  70% { transform: rotate(3.5deg); }
+  78% { transform: rotate(-2deg); }
+  86% { transform: rotate(1deg); }
+  94%, 100% { transform: rotate(0); }
+}
+
+@keyframes roce {
+  0%, 72% { transform: rotate(0); }
+  78% { transform: rotate(-6deg); }
+  85% { transform: rotate(4.5deg); }
+  91% { transform: rotate(-2.6deg); }
+  96% { transform: rotate(1.2deg); }
+  100% { transform: rotate(0); }
+}
+
+/* ── Jack: entra, cuelga la calaverita en lugar de la esfera y se despide ── */
+.visitaJack {
+  animation: visitaJack 4800ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.reverenciaJack {
+  transform-box: view-box;
+  transform-origin: 66px 132px;
+  animation: reverenciaJack 4800ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.cabezaJack {
+  transform-box: view-box;
+  transform-origin: 64px 64px;
+  animation: mirarJack 4800ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.brazoJack {
+  transform-box: view-box;
+  transform-origin: 73px 83px;
+  animation: colgarJack 4800ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.adornoJack {
+  animation: soltarJack 4800ms linear both;
+}
+
+.esferaColgandose {
+  animation: dejarCalaverita 4800ms linear both;
+}
+
+/* La esfera dorada aguanta hasta que la mano de Jack llega con la calaverita. */
+.esferaReemplazandose {
+  animation: prepararLugar 4800ms linear both;
+}
+
+/* La calaverita recién colgada se mece cuando Jack la suelta. */
+.recibir {
+  animation: recibir 4800ms ease-in-out both;
+}
+
+.roceJack {
+  animation: roceJack 4800ms ease-in-out both;
+}
+
+@keyframes visitaJack {
+  0%, 4% { transform: translateX(110%); opacity: 0; }
+  18%, 84% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(110%); opacity: 0; }
+}
+
+@keyframes reverenciaJack {
+  0%, 66%, 86%, 100% { transform: rotate(0); }
+  73%, 79% { transform: rotate(-13deg); }
+}
+
+@keyframes mirarJack {
+  0%, 18%, 43%, 100% { transform: rotate(0); }
+  25%, 33% { transform: rotate(-9deg); }
+}
+
+@keyframes colgarJack {
+  0%, 27%, 69%, 100% { transform: rotate(-105deg); }
+  48%, 57% { transform: rotate(0); }
+}
+
+@keyframes soltarJack {
+  0%, 51.99% { opacity: 1; }
+  52%, 100% { opacity: 0; }
+}
+
+@keyframes dejarCalaverita {
+  0%, 51.99% { opacity: 0; }
+  52%, 100% { opacity: 1; }
+}
+
+@keyframes prepararLugar {
+  0%, 44% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes recibir {
+  0%, 56% { transform: rotate(0); }
+  60% { transform: rotate(5deg); }
+  66% { transform: rotate(-4deg); }
+  72% { transform: rotate(2.6deg); }
+  79% { transform: rotate(-1.4deg); }
+  86% { transform: rotate(.6deg); }
+  92%, 100% { transform: rotate(0); }
+}
+
+@keyframes roceJack {
+  0%, 84% { transform: rotate(0); }
+  89% { transform: rotate(-5deg); }
+  94% { transform: rotate(3deg); }
+  98% { transform: rotate(-1deg); }
+  100% { transform: rotate(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .asentarOro,
+  .asentarAzul,
+  .titilaUno,
+  .titilaDos,
+  .titilaTres,
+  .destello,
+  .avisa,
+  .hiloAvisa,
+  .tiron,
+  .roce,
+  .recibir,
+  .roceJack,
+  .visitante,
+  .brazo,
+  .mirada,
+  .esferaRobandose,
+  .botin,
+  .botinDevuelto,
+  .esferaVolviendo,
+  .recibirDeVuelta,
+  .visitaJack,
+  .reverenciaJack,
+  .cabezaJack,
+  .brazoJack,
+  .adornoJack,
+  .esferaColgandose,
+  .esferaReemplazandose {
+    animation: none;
+  }
+
+  .grinch,
+  .jack {
+    display: none;
+  }
+}
+
+@media print {
+  .decoracion {
+    display: none;
+  }
+}

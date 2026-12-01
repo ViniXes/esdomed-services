@@ -68,4 +68,42 @@ assert.equal(visitaAnotada(hoy, hoy), null);
 assert.equal(visitaAnotada(hoy + "|otro", hoy), null);
 assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), null), null);
 
-console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita y vistas previas correctos.");
+// Pantalla de llamados: una visita por tramo, con horario fijo para todos los equipos.
+const {
+  visitaDePantalla, esferaFueraEnPantalla,
+  TRAMO_VISITA_PANTALLA_MIN, ROBO_PANTALLA_DESDE_MIN, ROBO_PANTALLA_HASTA_MIN, ESFERA_FUERA_MIN,
+} = modulo.exports;
+const MIN = 60_000;
+const TRAMO = TRAMO_VISITA_PANTALLA_MIN * MIN;
+const inicio = Math.floor(new Date("2026-12-01T13:00:00Z").getTime() / TRAMO) * TRAMO;
+// La devuelve antes de que empiece el tramo siguiente: nunca hay dos visitas encimadas.
+assert.ok(ROBO_PANTALLA_HASTA_MIN + ESFERA_FUERA_MIN < TRAMO_VISITA_PANTALLA_MIN);
+const robos = [];
+for (let i = 0; i < 2000; i++) {
+  const t0 = inicio + i * TRAMO;
+  const visita = visitaDePantalla(t0);
+  // Cualquier momento del tramo da la misma visita (recargar la pantalla no la mueve).
+  assert.deepEqual(visitaDePantalla(t0 + TRAMO - 1), visita);
+  assert.deepEqual(visitaDePantalla(t0 + 17 * MIN), visita);
+  assert.ok(visita.robo >= t0 + ROBO_PANTALLA_DESDE_MIN * MIN && visita.robo < t0 + ROBO_PANTALLA_HASTA_MIN * MIN);
+  assert.equal(visita.devolucion - visita.robo, ESFERA_FUERA_MIN * MIN);
+  assert.ok(visita.devolucion < t0 + TRAMO);
+  assert.equal(esferaFueraEnPantalla(visita.robo - 1), false);
+  assert.equal(esferaFueraEnPantalla(visita.robo), true);
+  assert.equal(esferaFueraEnPantalla(visita.devolucion - 1), true);
+  assert.equal(esferaFueraEnPantalla(visita.devolucion), false);
+  assert.equal(esferaFueraEnPantalla(t0), false);
+  robos.push(visita.robo);
+}
+// Entre una visita y la siguiente pasan de 15 a 65 minutos, y no cae siempre al mismo minuto.
+const separaciones = robos.slice(1).map((r, i) => (r - robos[i]) / MIN);
+const minimoEntre = TRAMO_VISITA_PANTALLA_MIN - (ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
+const maximoEntre = TRAMO_VISITA_PANTALLA_MIN + (ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
+assert.deepEqual([minimoEntre, maximoEntre], [15, 65]);
+assert.ok(separaciones.every((s) => s > minimoEntre && s < maximoEntre));
+const minutos = new Set(robos.map((r) => Math.floor((r % TRAMO) / MIN)));
+assert.equal(minutos.size, ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
+const promedio = separaciones.reduce((a, b) => a + b, 0) / separaciones.length;
+assert.ok(Math.abs(promedio - TRAMO_VISITA_PANTALLA_MIN) < 0.1);
+
+console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita, vistas previas y horario de la pantalla correctos.");
