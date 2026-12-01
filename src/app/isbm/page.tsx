@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarCheck, UserPlus, Users, BedDouble, ArrowRight, CircleDollarSign, ShieldCheck, Receipt, Table2, BookOpenText, BadgeDollarSign } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { BannerBienvenida } from "@/components/BannerBienvenida";
 import { getSupabase } from "@/lib/isbm/supabase";
 import { hoyISO } from "@/lib/isbm/api";
 import { formatoDolares } from "@/lib/isbm/types";
@@ -63,8 +64,7 @@ export default function IsbmInicioPage() {
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-6">
-      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d2739] via-[#1a4e70] to-[#2b8ca8] p-5 text-white shadow-lg shadow-cyan-950/15 md:p-7">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[22px] border-white/10" />
+      <BannerBienvenida usuarioId={profile?.uid} esAdmin={profile?.role === "admin"} as="header">
         <div className="relative flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-cyan-100">Convenios ISBM · HNES</p>
@@ -74,7 +74,7 @@ export default function IsbmInicioPage() {
           </div>
           <Link prefetch={false} href="/isbm/censo" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-[#1a4e70] hover:bg-cyan-50"><CalendarCheck size={17} aria-hidden="true" /> Abrir censo</Link>
         </div>
-      </header>
+      </BannerBienvenida>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-600 dark:text-slate-400">Resumen de actividad</h2>

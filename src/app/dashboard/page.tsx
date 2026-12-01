@@ -6,6 +6,7 @@ import Link from "next/link";
 import { collection, query, where, getCountFromServer } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { BannerBienvenida } from "@/components/BannerBienvenida";
 import { ArrowRightLeft, HeartPulse, Printer, ChevronRight } from "lucide-react";
 import { InicioTrabajoSocial } from "@/components/InicioTrabajoSocial";
 import { UltimaSincronizacionSis } from "@/components/esdomed/UltimaSincronizacionSis";
@@ -89,9 +90,7 @@ function PanelEsdomed() {
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-6">
 
       {/* Hero: saludo + el turno propio de hoy */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d2739] via-[#1a4e70] to-[#2b8ca8] px-5 py-6 text-white shadow-lg shadow-cyan-950/15 md:px-7 md:py-7">
-        <div className="absolute -right-12 -top-16 h-48 w-48 rounded-full border-[22px] border-white/10" />
-        <div className="absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-teal-300/10 blur-2xl" />
+      <BannerBienvenida usuarioId={profile?.uid} esAdmin={profile?.role === "admin"}>
         <div className="relative flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
           <div className="min-w-0">
             <p className="text-sm text-cyan-100/80">{greeting()},</p>
@@ -110,7 +109,7 @@ function PanelEsdomed() {
             />
           )}
         </div>
-      </div>
+      </BannerBienvenida>
 
       {(profile?.role === "esdomed" || profile?.role === "asistente_esdomed" || profile?.role === "admin") && (
         <UltimaSincronizacionSis />

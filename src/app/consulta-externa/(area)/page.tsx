@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ChevronRight, ClipboardCheck, DoorOpen, FileUp, Stethoscope } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { BannerBienvenida } from "@/components/BannerBienvenida";
 import { navItemsConsultaExterna } from "@/lib/navConsultaExterna";
 import { EN_CONSTRUCCION } from "@/lib/accesoConsultaExterna";
 
@@ -44,9 +45,7 @@ export default function InicioConsultaExternaPage() {
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-7">
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d2739] via-[#1a4e70] to-[#2b8ca8] px-5 py-6 text-white shadow-lg shadow-cyan-950/15 md:px-7 md:py-7">
-        <div className="absolute -right-12 -top-16 h-48 w-48 rounded-full border-[22px] border-white/10" />
-        <div className="absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-teal-300/10 blur-2xl" />
+      <BannerBienvenida usuarioId={profile?.uid} esAdmin={profile?.role === "admin"}>
         <div className="relative flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="text-sm text-cyan-100/80">{saludo()},</p>
@@ -64,7 +63,7 @@ export default function InicioConsultaExternaPage() {
             En construcción
           </p>
         )}
-      </div>
+      </BannerBienvenida>
 
       <section>
         <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-400">El circuito del día</h2>

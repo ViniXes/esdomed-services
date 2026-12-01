@@ -1,0 +1,202 @@
+.banner {
+  min-width: 0;
+}
+
+.contenido {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+/* Un margen propio para los adornos mantiene libre el nombre y el turno. */
+.navidad {
+  padding-top: 2.6rem;
+  padding-right: 4.5rem;
+}
+
+.decoracion {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.guirnalda {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 28px;
+}
+
+.guirnalda svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.luz {
+  position: absolute;
+  width: 3px;
+  height: 4px;
+  border-radius: 50%;
+  background: #fff4d2;
+  box-shadow: 0 0 4px 1px #ffe3a0b3, 0 0 11px 3px #f3cb7238;
+}
+
+.pino,
+.pinoDerecho {
+  position: absolute;
+  top: -3px;
+  left: -5px;
+  width: 124px;
+  height: 65px;
+}
+
+.pinoDerecho {
+  left: auto;
+  right: -5px;
+  transform: scaleX(-1);
+}
+
+.estrellaUno,
+.estrellaDos {
+  position: absolute;
+  color: #e8c88b;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.estrellaUno {
+  top: 29px;
+  left: 36%;
+  opacity: .8;
+}
+
+.estrellaDos {
+  bottom: 18px;
+  right: 63px;
+  font-size: 12px;
+  opacity: .65;
+}
+
+.margen {
+  position: absolute;
+  top: 25px;
+  right: 0;
+  width: 70px;
+  height: 160px;
+}
+
+.esferas,
+.grinch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.esferaRobada {
+  opacity: 0;
+}
+
+.visitante {
+  animation: visita 4000ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.brazo {
+  transform-box: view-box;
+  transform-origin: 76px 105px;
+  animation: alcanzar 4000ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.mirada {
+  animation: mirar 4000ms cubic-bezier(.77, 0, .175, 1) both;
+}
+
+.esferaRobandose {
+  animation: descolgar 4000ms linear both;
+}
+
+.botin {
+  animation: llevar 4000ms linear both;
+}
+
+/* Una sola escena decorativa; ninguna animación se repite en bucle. */
+@keyframes visita {
+  0%, 5% { transform: translateX(110%); opacity: 0; }
+  18%, 33% { transform: translateX(20%); opacity: 1; }
+  46%, 73% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(110%); opacity: 0; }
+}
+
+@keyframes alcanzar {
+  0%, 33% { transform: rotate(-32deg); }
+  49%, 64% { transform: rotate(0); }
+  78%, 100% { transform: rotate(-18deg); }
+}
+
+@keyframes mirar {
+  0%, 19%, 38%, 100% { transform: translateX(0); }
+  24%, 29% { transform: translateX(-2px); }
+  33% { transform: translateX(1px); }
+}
+
+@keyframes descolgar {
+  0%, 51.99% { opacity: 1; }
+  52%, 100% { opacity: 0; }
+}
+
+@keyframes llevar {
+  0%, 51.99% { opacity: 0; }
+  52%, 100% { opacity: 1; }
+}
+
+@media (min-width: 768px) {
+  .navidad {
+    padding-right: 5.5rem;
+  }
+
+  .pino,
+  .pinoDerecho {
+    width: 145px;
+    height: 74px;
+  }
+
+  .margen {
+    width: 86px;
+    height: 172px;
+  }
+
+  .luz {
+    width: 4px;
+  }
+
+  .estrellaDos {
+    right: 83px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visitante,
+  .brazo,
+  .mirada,
+  .esferaRobandose,
+  .botin {
+    animation: none;
+  }
+
+  .grinch {
+    display: none;
+  }
+}
+
+@media print {
+  .decoracion {
+    display: none;
+  }
+
+  .navidad {
+    padding: 1.75rem;
+  }
+}
