@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Megaphone, Play, Volume2, VolumeX, WifiOff, X } from "lucide-react";
+import { Megaphone, Play, Sparkles, Volume2, VolumeX, WifiOff, X } from "lucide-react";
 import {
   alCambiarVoces,
   anunciarLlamado,
@@ -19,6 +19,8 @@ import { aplicarPronunciacion, type ReglaPronunciacion } from "@/lib/consultaExt
 import { escucharPronunciacion } from "@/lib/consultaExterna/pronunciacionDatos";
 import { escucharLlamados } from "@/lib/consultaExterna/estacionDatos";
 import { useAuth } from "@/contexts/AuthContext";
+import { AdornosNavidenos, type EscenaNavidena } from "@/components/navidad/AdornosNavidenos";
+import { DURACION_VISITA_MS, esferaFueraEnPantalla, fechaNavidena } from "@/lib/navidad";
 import {
   agregarLlamado,
   crearMensajePantalla,
@@ -60,6 +62,12 @@ import { hoyLocalISO } from "@/lib/esdomed/expedientesProgramados";
 // pronunciación (configuracion/pronunciacion_ce), para que los nombres de
 // origen inglés no se lean en inglés. Con ?demo=1 no escucha los llamados y
 // ofrece "Simular llamado" para probar el diseño y la voz.
+//
+// En diciembre la tarjeta del llamado lleva en su esquina los adornos del
+// banner de bienvenida (AdornosNavidenos). No le mueven nada al llamado: van
+// detrás del texto, y con cada llamado nuevo sus luces se encienden en ola.
+// Cada tanto el Grinch se lleva la esfera dorada y luego la devuelve (ver
+// "Visitas del Grinch" más abajo); con ?demo=1 se pide con su botón.
 
 // Datos inventados, solo para el modo de prueba. Cubren los llamados de la
 // estación (a la estación, a un consultorio elegido, solo por nombre) y los
@@ -108,6 +116,8 @@ const CLAVE_VOZ = "ce:pantalla:voz";
 const ANUNCIAR_HASTA_MS = 2 * 60_000;
 /** Ningún llamado se queda en grande menos que esto, aunque la voz falle. */
 const MIN_TURNO_MS = 6000;
+/** El Grinch no entra hasta que la pantalla lleva este rato sin llamados. */
+const CALMA_PARA_VISITA_MS = 8000;
 
 function horaCorta(ms: number) {
   return new Date(ms).toLocaleTimeString("es-SV", { hour: "numeric", minute: "2-digit" });
@@ -126,6 +136,12 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   const [vocesListas, setVocesListas] = useState(false);
   const [vozNombre, setVozNombre] = useState("");
   const [panelVoz, setPanelVoz] = useState(false);
+  // Qué pasa con la esfera dorada de la esquina navideña (ver "Visitas del Grinch").
+  const [escena, setEscena] = useState<EscenaNavidena>("espera");
+  // Diciembre, con la fecha de El Salvador: la tarjeta del llamado lleva la
+  // guirnalda del banner de bienvenida. Sale del reloj de la pantalla, así una TV
+  // que nunca se recarga la estrena el 1 de diciembre y la guarda el 1 de enero.
+  const navidad = ahora !== null && fechaNavidena(new Date(ahora)) !== null;
 
   // El llamado en grande. Null: el más reciente de la lista (al abrir la pantalla).
   const [principal, setPrincipal] = useState<LlamadoPantalla | null>(null);
@@ -147,6 +163,11 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   // Al terminar un turno se pasa al siguiente (ref: la función no puede llamarse a sí misma en el hook).
   const avanzarRef = useRef<() => void>(() => {});
   const destelloT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Visitas del Grinch: la escena al día (para leerla fuera del render), el
+  // temporizador de la visita en curso y cuándo fue lo último que pasó con los llamados.
+  const escenaRef = useRef<EscenaNavidena>("espera");
+  const visitaT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const movimiento = useRef(0);
 
   useEffect(() => {
     hablar.current = voz && sonidoListo;
@@ -204,6 +225,70 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
     setPrincipal(l);
   }, []);
 
+  // ── Visitas del Grinch (diciembre) ──────────────────────────────────────
+  // Una vez por tramo se lleva la esfera dorada y a los minutos la devuelve
+  // (pedido del usuario, 2026-12-01). El horario sale del reloj
+  // (esferaFueraEnPantalla), no de esta pantalla: todas las de la sala lo ven a
+  // la vez. El llamado manda: el Grinch solo entra con la pantalla quieta y, si
+  // llega un llamado mientras está, la visita se corta.
+  const ponerEscena = useCallback((e: EscenaNavidena) => {
+    escenaRef.current = e;
+    setEscena(e);
+  }, []);
+
+  const visitar = useCallback(
+    (visita: "robo" | "devolucion") => {
+      if (visitaT.current) clearTimeout(visitaT.current);
+      ponerEscena(visita);
+      visitaT.current = setTimeout(() => {
+        visitaT.current = null;
+        ponerEscena(visita === "robo" ? "robada" : "espera");
+      }, DURACION_VISITA_MS.grinch);
+    },
+    [ponerEscena],
+  );
+
+  // Deja la esfera como iba a quedar y saca al Grinch de inmediato.
+  const cortarVisita = useCallback(() => {
+    if (!visitaT.current) return;
+    clearTimeout(visitaT.current);
+    visitaT.current = null;
+    ponerEscena(escenaRef.current === "robo" ? "robada" : "espera");
+  }, [ponerEscena]);
+
+  useEffect(() => {
+    // En el modo de prueba la visita se pide con su botón.
+    if (demo || !navidad) return;
+    const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let alDia = false;
+    const revisar = () => {
+      if (visitaT.current) return; // hay una visita en curso
+      // Sin animaciones el Grinch no se ve: la esfera se queda en su sitio.
+      const debeFaltar = !sinMovimiento.matches && esferaFueraEnPantalla(Date.now());
+      const falta = escenaRef.current === "robada";
+      if (debeFaltar === falta) {
+        alDia = true;
+        return;
+      }
+      // Al abrir la pantalla a media visita, la esfera ya no está: sin animación.
+      if (!alDia) {
+        alDia = true;
+        ponerEscena(debeFaltar ? "robada" : "espera");
+        return;
+      }
+      const quieta = !turno.current && cola.current.length === 0 && Date.now() - movimiento.current >= CALMA_PARA_VISITA_MS;
+      if (quieta) visitar(debeFaltar ? "robo" : "devolucion");
+    };
+    const primera = setTimeout(revisar, 0);
+    const t = setInterval(revisar, 1000);
+    return () => {
+      clearTimeout(primera);
+      clearInterval(t);
+      if (visitaT.current) clearTimeout(visitaT.current);
+      visitaT.current = null;
+    };
+  }, [demo, navidad, ponerEscena, visitar]);
+
   // Un turno: el llamado queda en grande mientras se lee (o, sin voz, lo que
   // tardaría leerse). El tope evita que una voz trabada congele la pantalla.
   const correrTurno = useCallback(
@@ -228,15 +313,18 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
     if (!l) return;
     const ctrl = new AbortController();
     turno.current = { id: l.id, ctrl };
+    movimiento.current = Date.now();
+    cortarVisita();
     mostrar(l);
     destellar();
     void correrTurno(l, ctrl).finally(() => {
+      movimiento.current = Date.now();
       // Si lo cortaron (lo quitaron de la pantalla), quien lo cortó ya siguió con el próximo.
       if (turno.current?.ctrl !== ctrl) return;
       turno.current = null;
       avanzarRef.current();
     });
-  }, [correrTurno, destellar, mostrar]);
+  }, [correrTurno, cortarVisita, destellar, mostrar]);
   useEffect(() => {
     avanzarRef.current = avanzar;
   }, [avanzar]);
@@ -244,6 +332,7 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   // La lista de la pantalla cambió: `nuevos` son los que deben esperar su turno.
   const recibir = useCallback(
     (ultimos: LlamadoPantalla[], nuevos: LlamadoPantalla[]) => {
+      movimiento.current = Date.now();
       listaRef.current = ultimos;
       cola.current = cola.current.filter((l) => !quitadoDeLaLista(l, ultimos));
       const p = principalRef.current;
@@ -304,6 +393,13 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
     recibir(agregarLlamado(listaRef.current, nuevo, MAX_LLAMADOS_PANTALLA), [nuevo]);
   };
 
+  // Modo de prueba: las dos mitades de una visita, a pedido. Un toque y el
+  // Grinch se lleva la esfera dorada; otro y la devuelve.
+  const probarVisita = () => {
+    if (visitaT.current) return; // ya hay una en curso
+    visitar(escenaRef.current === "robada" ? "devolucion" : "robo");
+  };
+
   // Dentro del clic: habilita el audio y despierta la voz ("Sonido activado"),
   // así el primer llamado real sale sin demora. Va en la fila del sonido para
   // no encimarse con un anuncio.
@@ -360,7 +456,7 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-[2vw] px-[3vw] py-[3vh] lg:grid-cols-[1.7fr_1fr]">
         {/* Llamado actual */}
         <section
-          className={`flex min-h-0 flex-col items-center justify-center rounded-[2vw] border text-center transition-colors duration-700 ${
+          className={`relative isolate flex min-h-0 flex-col items-center justify-center rounded-[2vw] border text-center transition-colors duration-700 [--adorno-hilo-u:var(--adorno-u)] [--adorno-u:calc(2vw/19)] [--adorno-z:-1] ${
             destello ? "border-cyan-200/70 bg-white/20" : "border-white/15 bg-white/[0.07]"
           }`}
           aria-live="polite"
@@ -399,6 +495,9 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
               <p className="mt-[2vh] text-[clamp(1.5rem,2.6vw,3rem)] font-semibold text-cyan-50/70">Esperando llamados</p>
             </>
           )}
+          {/* Van en la esquina de la tarjeta, sin moverle nada al llamado; con cada
+              llamado nuevo las luces se encienden en ola, junto con el destello. */}
+          {navidad && <AdornosNavidenos escena={escena} aviso={destello} />}
         </section>
 
         {/* Últimos llamados */}
@@ -444,6 +543,12 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
             <button type="button" onClick={simular} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20">
               <Megaphone size={14} aria-hidden="true" />
               Simular llamado
+            </button>
+          )}
+          {demo && navidad && (
+            <button type="button" onClick={probarVisita} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20">
+              <Sparkles size={14} aria-hidden="true" />
+              {escena === "robada" || escena === "devolucion" ? "Devolver la esfera" : "Visita del Grinch"}
             </button>
           )}
           {/* Discreto a propósito: se configura una vez por equipo. */}
