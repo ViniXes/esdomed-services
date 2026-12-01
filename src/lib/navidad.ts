@@ -1,7 +1,11 @@
-// La temporada y el límite diario siguen la fecha del hospital, incluso si
-// el navegador está configurado en otra zona horaria.
-export const PROBABILIDAD_GRINCH = 0.08;
-export const DURACION_GRINCH_MS = 4_000;
+// La temporada y el límite compartido siguen la fecha del hospital.
+export type VisitanteNavideno = "grinch" | "jack";
+
+export const PROBABILIDAD_VISITA_NAVIDENA = 0.08;
+export const DURACION_VISITA_MS: Record<VisitanteNavideno, number> = {
+  grinch: 4_000,
+  jack: 4_800,
+};
 
 const calendario = new Intl.DateTimeFormat("en-CA", {
   timeZone: "America/El_Salvador",
@@ -18,18 +22,26 @@ export function fechaNavidena(ahora = new Date()): string | null {
 }
 
 export function claveNavidad(usuarioId: string): string {
+  // Conservar la clave del Grinch respeta las visitas que ya ocurrieron hoy.
   return "esdomed:navidad:v1:" + usuarioId;
 }
 
-export function sortearGrinch(
+export function sortearVisitaNavidena(
   fecha: string | null,
   ultimoDiaVisto: string | null,
   diaIntentadoEnSesion: string | null,
   azar: number,
-): boolean {
-  return !!fecha
-    && ultimoDiaVisto !== fecha
-    && diaIntentadoEnSesion !== fecha
-    && azar >= 0
-    && azar < PROBABILIDAD_GRINCH;
+): VisitanteNavideno | null {
+  if (!fecha || ultimoDiaVisto === fecha || diaIntentadoEnSesion === fecha
+    || !(azar >= 0 && azar < PROBABILIDAD_VISITA_NAVIDENA)) return null;
+  // Un solo sorteo: 4 % Grinch, 4 % Jack y 92 % sin visita.
+  return azar < PROBABILIDAD_VISITA_NAVIDENA / 2 ? "grinch" : "jack";
+}
+
+export function visitaDePrueba(busqueda: string, permitida: boolean): VisitanteNavideno | null {
+  if (!permitida) return null;
+  const parametros = new URLSearchParams(busqueda);
+  if (parametros.get("jack") === "1") return "jack";
+  if (parametros.get("grinch") === "1") return "grinch";
+  return null;
 }

@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { claveNavidad, DURACION_GRINCH_MS, fechaNavidena, sortearGrinch } from "@/lib/navidad";
+import {
+  claveNavidad, DURACION_VISITA_MS, fechaNavidena,
+  sortearVisitaNavidena, visitaDePrueba, type VisitanteNavideno,
+} from "@/lib/navidad";
 import styles from "./BannerBienvenida.module.css";
 
-type Escena = "espera" | "robo" | "robada";
+type Escena = "espera" | "robo" | "robada" | "regalo" | "decorada";
 
 const LUCES = Array.from({ length: 24 }, (_, i) => ({
   x: (i + 0.5) * 100 / 24,
@@ -46,6 +49,9 @@ function Pino({ derecha = false }: { derecha?: boolean }) {
 }
 
 function Esferas({ id, escena }: { id: string; escena: Escena }) {
+  const esferaOro = escena === "robo" ? styles.esferaRobandose
+    : escena === "regalo" ? styles.esferaReemplazandose
+    : escena === "robada" || escena === "decorada" ? styles.esferaRobada : undefined;
   return (
     <svg className={styles.esferas} viewBox="0 0 86 172" fill="none" focusable="false">
       <defs>
@@ -56,12 +62,19 @@ function Esferas({ id, escena }: { id: string; escena: Escena }) {
           <stop stopColor="#87adc1" /><stop offset=".42" stopColor="#33657c" /><stop offset="1" stopColor="#102b3d" />
         </radialGradient>
       </defs>
-      <g className={escena === "robo" ? styles.esferaRobandose : escena === "robada" ? styles.esferaRobada : undefined}>
+      <g className={esferaOro}>
         <path d="M30 0V29" stroke="#d8bf82" strokeWidth=".8" />
         <rect x="26.5" y="29" width="7" height="5" rx="1.4" fill="#d5b575" />
         <circle cx="30" cy="44" r="10.5" fill={"url(#" + id + "-oro)"} />
         <path d="M24 38q-3 3-2 6" stroke="#fff6da" strokeWidth="1.6" strokeLinecap="round" opacity=".65" />
       </g>
+      {(escena === "regalo" || escena === "decorada") && (
+        <g className={escena === "regalo" ? styles.esferaColgandose : undefined} data-adorno="calaverita">
+          <path d="M30 0V29" stroke="#d8bf82" strokeWidth=".8" />
+          <rect x="27" y="29" width="6" height="4" rx="1" fill="#d5b575" />
+          <Calaverita />
+        </g>
+      )}
       <path d="M64 0V76" stroke="#d8bf82" strokeWidth=".8" />
       <rect x="61" y="76" width="6" height="4" rx="1" fill="#c7ae74" />
       <circle cx="64" cy="89" r="10" fill={"url(#" + id + "-azul)"} />
@@ -112,6 +125,64 @@ function Grinch({ id }: { id: string }) {
   );
 }
 
+function Calaverita() {
+  return (
+    <g>
+      <path d="M19.5 43a10.5 10.5 0 1 1 21 0q0 6-5 8v4H24v-4q-4.5-2-4.5-8Z" fill="#fff0d7" stroke="#c5ad87" strokeWidth=".7" />
+      <path d="M22 39q2-4 6-4" stroke="#fffdf2" strokeWidth="1.5" strokeLinecap="round" />
+      <ellipse cx="25.7" cy="43" rx="3" ry="3.4" fill="#253444" />
+      <ellipse cx="34.3" cy="43" rx="3" ry="3.4" fill="#253444" />
+      <path d="m30 47-1.6 2.5h3.2Z" fill="#253444" />
+      <path d="M26 51v3m4-3v3m4-3v3" stroke="#7c756a" strokeWidth=".8" />
+    </g>
+  );
+}
+
+function Jack() {
+  return (
+    <svg className={styles.jack} viewBox="0 0 86 172" fill="none" focusable="false">
+      <g className={styles.visitaJack}>
+        <g className={styles.reverenciaJack}>
+          {/* Piernas largas y abrigo estrecho del Santa de Halloween. */}
+          <path d="m59 130-4 30-7 4m21-34 6 30 8 3" stroke="#253444" strokeWidth="4" strokeLinecap="round" />
+          <path d="M51 77q12-6 25 0l7 43-7 23-11-10-12 9-8-21Z" fill="#b73140" />
+          <path d="M63 81v43" stroke="#e6c59b" strokeWidth="1.1" />
+          <path d="M48 119q16 6 32-1" stroke="#fff0d7" strokeWidth="6" />
+          <path d="M49 108h30" stroke="#3a2935" strokeWidth="5" />
+          <rect x="61" y="105.5" width="7" height="5" rx=".8" stroke="#d6b975" strokeWidth="1.5" />
+          <path d="M63 63v14" stroke="#fff0d7" strokeWidth="4" />
+          <path d="m51 76 12 6 13-6" stroke="#fff0d7" strokeWidth="7" strokeLinecap="round" />
+          {/* Saco del que sale la nueva esfera. */}
+          <path d="M79 100q-17 0-22 18-2 20 23 21 13-19 0-29Z" fill="#783247" stroke="#542f40" strokeWidth="1" />
+          <path d="m72 109 11 2m-7-5 3 9" stroke="#ddbb82" strokeWidth="1.6" strokeLinecap="round" />
+          <g className={styles.cabezaJack}>
+            <path d="M47 43q-1-18 17-19 17 0 17 18 0 21-17 23Q47 63 47 43Z" fill="#fff0d7" stroke="#d4c7ad" strokeWidth=".8" />
+            <ellipse cx="55.5" cy="42" rx="5.7" ry="6.8" fill="#24313e" />
+            <ellipse cx="72" cy="41.5" rx="5.3" ry="6.5" fill="#24313e" />
+            <path d="m63.5 47-2.5 4h4.5Z" fill="#34404a" />
+            <path d="M50 52q13 16 27-1M53 53l-1 5m6-2-.5 5m6-4v5m5-6 1 4m4-7 2 4" stroke="#34404a" strokeWidth="1" strokeLinecap="round" />
+            {/* Gorro caído de Santa. */}
+            <path d="M48 30Q51 7 69 5q16-1 14 24l-10-9q-6-2-10 10Z" fill="#c33948" />
+            <path d="M48 29q16-7 31 1" stroke="#fff0d7" strokeWidth="7" strokeLinecap="round" />
+            <circle cx="82" cy="29" r="5" fill="#fff0d7" />
+            <path d="M56 21q4-10 11-10" stroke="#e66d77" strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+          <g className={styles.brazoJack}>
+            <path d="M73 83Q55 74 36 55" stroke="#ba3544" strokeWidth="6" strokeLinecap="round" />
+            <path d="m39 58-5-5" stroke="#fff0d7" strokeWidth="6" strokeLinecap="round" />
+            <path d="m34 54-4-4-1-8m3 10 2-5 1-7m-1 12 5-6" stroke="#fff0d7" strokeWidth="1.7" strokeLinecap="round" />
+            <g className={styles.adornoJack}>
+              <path d="M30 29v5" stroke="#d8bf82" strokeWidth=".8" />
+              <rect x="27" y="29" width="6" height="4" rx="1" fill="#d5b575" />
+              <Calaverita />
+            </g>
+          </g>
+        </g>
+      </g>
+    </svg>
+  );
+}
+
 export function BannerBienvenida({
   usuarioId,
   esAdmin = false,
@@ -134,16 +205,18 @@ export function BannerBienvenida({
     let salida: number | undefined;
     let observador: IntersectionObserver | undefined;
     let enPantalla = false;
-    let elegida = false;
+    let elegida: VisitanteNavideno | null = null;
     let iniciada = false;
     const movimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const prueba = (process.env.NODE_ENV === "development" || esAdmin)
-      && new URLSearchParams(window.location.search).get("grinch") === "1";
+    const prueba = visitaDePrueba(
+      window.location.search,
+      process.env.NODE_ENV === "development" || esAdmin,
+    );
 
     const visible = () => activo && enPantalla && document.visibilityState === "visible" && !movimiento.matches;
 
     const comenzar = () => {
-      if (!visible() || iniciada || !usuarioId) return;
+      if (!visible() || iniciada || !usuarioId || !elegida) return;
       if (!prueba) {
         const fecha = fechaNavidena();
         const clave = claveNavidad(usuarioId);
@@ -157,10 +230,10 @@ export function BannerBienvenida({
         }
       }
       iniciada = true;
-      setEscena("robo");
+      setEscena(elegida === "jack" ? "regalo" : "robo");
       salida = window.setTimeout(() => {
-        if (activo) setEscena("robada");
-      }, DURACION_GRINCH_MS);
+        if (activo) setEscena(elegida === "jack" ? "decorada" : "robada");
+      }, DURACION_VISITA_MS[elegida]);
     };
 
     const programar = () => {
@@ -179,7 +252,7 @@ export function BannerBienvenida({
     const preferenciaCambiada = () => {
       if (movimiento.matches && iniciada) {
         window.clearTimeout(salida);
-        setEscena("robada");
+        setEscena(elegida === "jack" ? "decorada" : "robada");
       }
       programar();
     };
@@ -188,7 +261,7 @@ export function BannerBienvenida({
     // el sorteo durante el montaje de comprobación de React Strict Mode.
     const arranque = window.setTimeout(() => {
       const fecha = fechaNavidena();
-      setNavidad(!!fecha || prueba);
+      setNavidad(!!fecha || !!prueba);
       setEscena("espera");
       if (!usuarioId || movimiento.matches || !banner.current) return;
       // La vista previa no lee ni modifica el sorteo ni la visita diaria.
@@ -200,7 +273,7 @@ export function BannerBienvenida({
           const ultimo = window.localStorage.getItem(clave);
           const intento = window.sessionStorage.getItem(clave);
           if (ultimo === fecha || intento === fecha) return;
-          elegida = sortearGrinch(fecha, ultimo, intento, Math.random());
+          elegida = sortearVisitaNavidena(fecha, ultimo, intento, Math.random());
           // Se guarda también el sorteo fallido: navegar o recargar no da otro boleto.
           window.sessionStorage.setItem(clave, fecha);
         } catch {
@@ -234,7 +307,7 @@ export function BannerBienvenida({
       ref={banner}
       className={"relative isolate overflow-hidden rounded-3xl bg-gradient-to-br from-[#0d2739] via-[#1a4e70] to-[#2b8ca8] px-5 py-6 text-white shadow-lg shadow-cyan-950/15 md:px-7 md:py-7 " + styles.banner + (navidad ? " " + styles.navidad : "")}
       data-navidad={navidad ? "activa" : undefined}
-      data-grinch={navidad ? escena : undefined}
+      data-escena-navidad={navidad ? escena : undefined}
     >
       <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[22px] border-white/10" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-teal-300/10 blur-2xl" />
@@ -253,6 +326,7 @@ export function BannerBienvenida({
           <div className={styles.margen}>
             <Esferas id={id} escena={escena} />
             {escena === "robo" && <Grinch id={id} />}
+            {escena === "regalo" && <Jack />}
           </div>
         </div>
       )}

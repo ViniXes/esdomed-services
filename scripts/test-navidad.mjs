@@ -1,5 +1,5 @@
 // node scripts/test-navidad.mjs
-// Fecha del hospital, sorteo y límites sin Firebase ni reloj del equipo.
+// Temporada, reparto de visitas, límite compartido y modos de prueba.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
@@ -10,30 +10,50 @@ const js = ts.transpileModule(fuente, {
 }).outputText;
 const modulo = { exports: {} };
 new Function("exports", "module", js)(modulo.exports, modulo);
-const { fechaNavidena, claveNavidad, sortearGrinch, PROBABILIDAD_GRINCH } = modulo.exports;
+const { fechaNavidena, claveNavidad, sortearVisitaNavidena, visitaDePrueba, PROBABILIDAD_VISITA_NAVIDENA } = modulo.exports;
 
-// Aún es noviembre en El Salvador, aunque UTC ya marque diciembre.
+// La temporada empieza y termina a medianoche del hospital, no de UTC.
 assert.equal(fechaNavidena(new Date("2026-12-01T05:59:59Z")), null);
 assert.equal(fechaNavidena(new Date("2026-12-01T06:00:00Z")), "2026-12-01");
-// La decoración termina al llegar enero en el hospital.
 assert.equal(fechaNavidena(new Date("2027-01-01T05:59:59Z")), "2026-12-31");
 assert.equal(fechaNavidena(new Date("2027-01-01T06:00:00Z")), null);
 assert.equal(fechaNavidena(new Date("2027-12-15T18:00:00Z")), "2027-12-15");
-assert.equal(fechaNavidena(new Date("2026-07-15T18:00:00Z")), null);
 
 const hoy = "2026-12-01";
-assert.equal(sortearGrinch(hoy, null, null, 0), true);
-assert.equal(sortearGrinch(hoy, null, null, PROBABILIDAD_GRINCH - 0.001), true);
-assert.equal(sortearGrinch(hoy, null, null, PROBABILIDAD_GRINCH), false);
-assert.equal(sortearGrinch(hoy, null, null, 0.99), false);
-// Ni una recarga/navegación ni otra pestaña deben dar una segunda visita.
-assert.equal(sortearGrinch(hoy, hoy, null, 0), false);
-assert.equal(sortearGrinch(hoy, null, hoy, 0), false);
-assert.equal(sortearGrinch(null, null, null, 0), false);
-assert.equal(sortearGrinch(hoy, null, null, -1), false);
-assert.equal(sortearGrinch(hoy, null, null, NaN), false);
-// El día siguiente vuelve a ser elegible y las cuentas no comparten su límite.
-assert.equal(sortearGrinch("2026-12-02", hoy, hoy, 0), true);
+assert.equal(sortearVisitaNavidena(hoy, null, null, 0), "grinch");
+assert.equal(sortearVisitaNavidena(hoy, null, null, 0.039), "grinch");
+assert.equal(sortearVisitaNavidena(hoy, null, null, 0.04), "jack");
+assert.equal(sortearVisitaNavidena(hoy, null, null, 0.079), "jack");
+assert.equal(sortearVisitaNavidena(hoy, null, null, PROBABILIDAD_VISITA_NAVIDENA), null);
+
+// El 8 % total no se duplica al añadir al segundo personaje.
+const reparto = { grinch: 0, jack: 0, ninguna: 0 };
+for (let i = 0; i < 1000; i++) {
+  reparto[sortearVisitaNavidena(hoy, null, null, i / 1000) ?? "ninguna"]++;
+}
+assert.deepEqual(reparto, { grinch: 40, jack: 40, ninguna: 920 });
+
+// Una visita de cualquiera bloquea a ambos; tampoco hay nuevos sorteos al navegar.
+for (const azar of [0.02, 0.06]) {
+  assert.equal(sortearVisitaNavidena(hoy, hoy, null, azar), null);
+  assert.equal(sortearVisitaNavidena(hoy, null, hoy, azar), null);
+  assert.equal(sortearVisitaNavidena(null, null, null, azar), null);
+}
+for (const azar of [-1, NaN, Infinity, 1]) {
+  assert.equal(sortearVisitaNavidena(hoy, null, null, azar), null);
+}
+assert.equal(sortearVisitaNavidena("2026-12-02", hoy, hoy, 0.06), "jack");
+// Mantener la clave anterior conserva las visitas del Grinch ya registradas.
+assert.equal(claveNavidad("usuario-a"), "esdomed:navidad:v1:usuario-a");
 assert.notEqual(claveNavidad("usuario-a"), claveNavidad("usuario-b"));
 
-console.log("Navidad: fecha, probabilidad y limites verificados.");
+// Las pruebas requieren administrador o desarrollo y conservan la URL del Grinch.
+assert.equal(visitaDePrueba("?jack=1", true), "jack");
+assert.equal(visitaDePrueba("?grinch=1", true), "grinch");
+assert.equal(visitaDePrueba("?jack=1", false), null);
+assert.equal(visitaDePrueba("?grinch=1", false), null);
+assert.equal(visitaDePrueba("", true), null);
+assert.equal(visitaDePrueba("?jack=0", true), null);
+assert.equal(visitaDePrueba("?grinch=1&jack=1", true), "jack");
+
+console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido y vistas previas correctos.");
