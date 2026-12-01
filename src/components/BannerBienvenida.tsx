@@ -2,83 +2,202 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  claveNavidad, DURACION_VISITA_MS, fechaNavidena,
-  sortearVisitaNavidena, visitaDePrueba, type VisitanteNavideno,
+  anotarVisita, claveNavidad, claveVisitante, DURACION_VISITA_MS, fechaNavidena,
+  sortearVisitaNavidena, visitaAnotada, visitaDePrueba, type VisitanteNavideno,
 } from "@/lib/navidad";
 import styles from "./BannerBienvenida.module.css";
 
 type Escena = "espera" | "robo" | "robada" | "regalo" | "decorada";
 
-const LUCES = Array.from({ length: 24 }, (_, i) => ({
-  x: (i + 0.5) * 100 / 24,
-  y: i % 2 === 0 ? 13 : 17,
-}));
-const RAMAS = [
-  { x: 3, y: 5, angulo: 5, largo: 156 },
-  { x: 5, y: 5, angulo: 21, largo: 128 },
-  { x: 5, y: 5, angulo: 34, largo: 72 },
-  { x: 4, y: 4, angulo: 55, largo: 50 },
-];
+// ── Guirnalda de pino ────────────────────────────────────────────────────────
+// Abraza la esquina superior derecha del banner: corre por el borde de arriba,
+// dobla con la esquina y baja por el borde derecho. Todo cabe en el relleno que
+// el banner ya tiene, así que no le quita espacio al contenido.
+// Unidades del viewBox (170 × 104); x = 170 es el borde derecho del banner.
+const RECTA = 124;
+const RADIO = 28;
+const BAJADA = 66;
+const ARCO = RADIO * Math.PI / 2;
+const LARGO = RECTA + ARCO + BAJADA;
 
-function Pino({ derecha = false }: { derecha?: boolean }) {
+function espina(d: number) {
+  if (d <= RECTA) return { x: 16 + d, y: 2.5, tx: 1, ty: 0, nx: 0, ny: 1 };
+  if (d <= RECTA + ARCO) {
+    const a = (d - RECTA) / RADIO;
+    return {
+      x: 140 + RADIO * Math.sin(a), y: 30.5 - RADIO * Math.cos(a),
+      tx: Math.cos(a), ty: Math.sin(a), nx: -Math.sin(a), ny: Math.cos(a),
+    };
+  }
+  return { x: 168, y: 30.5 + d - RECTA - ARCO, tx: 0, ty: 1, nx: -1, ny: 0 };
+}
+
+// Azar con semilla: la guirnalda sale igual en cada carga y en cada equipo.
+function sembrar(semilla: number) {
+  return () => {
+    semilla = (semilla + 0x6d2b79f5) | 0;
+    let t = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const suave = (v: number) => {
+  const t = Math.min(1, Math.max(0, v));
+  return t * t * (3 - 2 * t);
+};
+const r1 = (v: number) => Math.round(v * 10) / 10;
+
+// Cuatro capas de agujas, de la sombra a la escarcha. Las ramas crecen desde la
+// esquina hacia las dos puntas, así que las agujas se inclinan alejándose de ella;
+// la guirnalda es más llena en la esquina y se afina hacia las puntas.
+const AGUJAS = (() => {
+  const azar = sembrar(2026);
+  const capas = [
+    { color: "#134a48", ancho: 1.9, largo: 16.5, cada: 1.3, d: "" },
+    { color: "#2a7a62", ancho: 1.5, largo: 14, cada: 2, d: "" },
+    { color: "#4fa07e", ancho: 1.2, largo: 10.5, cada: 0.8, d: "" },
+    { color: "#bfe3cf", ancho: 0.9, largo: 6, cada: 0.22, d: "" },
+  ];
+  const medio = RECTA + ARCO / 2;
+  const aguja = (capa: { d: string }, d: number, grados: number, largo: number, fondo: number) => {
+    const p = espina(d);
+    const sentido = Math.max(-1, Math.min(1, (d - medio) / 18));
+    const inclinacion = grados * Math.PI / 180;
+    const dx = p.nx * Math.cos(inclinacion) + p.tx * sentido * Math.sin(inclinacion);
+    const dy = p.ny * Math.cos(inclinacion) + p.ty * sentido * Math.sin(inclinacion);
+    const escala = largo / (Math.hypot(dx, dy) || 1);
+    capa.d += "M" + r1(p.x + p.nx * fondo) + " " + r1(p.y + p.ny * fondo) + "l" + r1(dx * escala) + " " + r1(dy * escala);
+  };
+  const lleno = (d: number) =>
+    (0.3 + 0.7 * suave(d / 28)) * (0.3 + 0.7 * suave((LARGO - d) / 24))
+    * (1 + 0.28 * Math.exp(-(((d - medio) / 58) ** 2)));
+  for (let d = 1; d < LARGO; d += 2.2) {
+    for (const capa of capas) {
+      const cuantas = Math.floor(capa.cada) + (azar() < capa.cada % 1 ? 1 : 0);
+      for (let i = 0; i < cuantas; i++) {
+        aguja(capa, d + (azar() - 0.5) * 2.2, 12 + 52 * azar(), capa.largo * lleno(d) * (0.65 + 0.6 * azar()), -1.5 + 3.5 * azar());
+      }
+    }
+  }
+  // Ramitas que sobresalen: rompen el borde parejo para que no parezca un fleco.
+  for (let d = 20; d < LARGO - 14; d += 21 + 10 * azar()) {
+    for (let i = 0; i < 5; i++) {
+      aguja(capas[i % 2 ? 1 : 2], d + (i - 2) * 1.1, 4 + i * 13 + 6 * azar(), (15 + 5 * azar()) * lleno(d), 1.5);
+    }
+  }
+  return capas;
+})();
+
+const dentro = (d: number, hondo: number) => {
+  const p = espina(d);
+  return { x: r1(p.x + p.nx * hondo), y: r1(p.y + p.ny * hondo) };
+};
+const LUCES = [22, 47, 73, 98, 121, 152, 181, 205, 226].map((d, i) => dentro(d, 7 + (i % 2) * 3));
+const BAYAS = [36, 112, 196].map((d) => dentro(d, 9.5));
+// Solo algunas luces titilan, cada grupo a su ritmo.
+const TITILEO = [styles.titilaUno, undefined, styles.titilaDos, undefined, styles.titilaTres, undefined];
+
+function Guirnalda({ id }: { id: string }) {
   return (
-    <svg className={derecha ? styles.pinoDerecho : styles.pino} viewBox="0 0 170 86" fill="none" focusable="false">
-      {RAMAS.map(({ x, y, angulo, largo }, rama) => (
-        <g key={rama} transform={"translate(" + x + " " + y + ") rotate(" + angulo + ")"}>
-          <path d={"M0 0 Q" + largo / 2 + " 6 " + largo + " 0"} stroke="#8a8050" strokeWidth="1.3" />
-          {Array.from({ length: 17 }, (_, i) => {
-            const px = 8 + i * (largo - 14) / 17;
-            const py = Math.sin(px / largo * Math.PI) * 3;
-            return (
-              <path
-                key={i}
-                d={"M" + px + " " + py + " l-17 -10 M" + px + " " + py + " l-14 13"}
-                stroke={i % 3 === 0 ? "#98a56b" : i % 2 === 0 ? "#648452" : "#3d694c"}
-                strokeWidth="1.25"
-                strokeLinecap="round"
-              />
-            );
-          })}
+    <svg className={styles.guirnalda} viewBox="0 0 170 104" fill="none" focusable="false">
+      {AGUJAS.map((capa) => (
+        <path key={capa.color} d={capa.d} stroke={capa.color} strokeWidth={capa.ancho} strokeLinecap="round" />
+      ))}
+      {BAYAS.map((b, i) => (
+        <g key={i} fill={"url(#" + id + "-baya)"}>
+          <circle cx={b.x} cy={b.y} r="2.3" />
+          <circle cx={b.x + 3.5} cy={b.y + 1.5} r="1.9" />
+          <circle cx={b.x + 1.2} cy={b.y + 3.6} r="1.7" />
         </g>
       ))}
-      <g fill="#e8c789" stroke="#ac874d" strokeWidth=".6">
-        <circle cx="33" cy="28" r="3.4" /><circle cx="43" cy="34" r="3" /><circle cx="31" cy="39" r="2.8" />
-      </g>
+      {LUCES.map((luz, i) => (
+        <g key={i} className={TITILEO[i % TITILEO.length]}>
+          <circle cx={luz.x} cy={luz.y} r="8" fill={"url(#" + id + "-luz)"} />
+          <circle cx={luz.x} cy={luz.y} r="1.8" fill="#fff6dc" />
+        </g>
+      ))}
+      {/* Destello en la punta de la rama. */}
+      <path className={styles.destello} d="M8 3Q8 8 13 8Q8 8 8 13Q8 8 3 8Q8 8 8 3Z" fill="#f3dca6" />
     </svg>
   );
 }
 
-function Esferas({ id, escena }: { id: string; escena: Escena }) {
-  const esferaOro = escena === "robo" ? styles.esferaRobandose
-    : escena === "regalo" ? styles.esferaReemplazandose
-    : escena === "robada" || escena === "decorada" ? styles.esferaRobada : undefined;
+// Hilo de luces por el borde de arriba; se desvanece hacia el saludo.
+function HiloDeLuces({ id }: { id: string }) {
   return (
-    <svg className={styles.esferas} viewBox="0 0 86 172" fill="none" focusable="false">
+    <svg className={styles.hilo} height="16" focusable="false">
+      <defs>
+        <pattern id={id + "-hilo"} width="62" height="16" patternUnits="userSpaceOnUse">
+          <path d="M0 1Q31 13 62 1" stroke="#e9d3a0" strokeOpacity=".5" strokeWidth=".8" fill="none" />
+          <circle cx="15.5" cy="6.7" r="5" fill={"url(#" + id + "-luz)"} />
+          <circle cx="15.5" cy="6.7" r="1.6" fill="#fff6dc" />
+          <circle cx="46.5" cy="6.7" r="5" fill={"url(#" + id + "-luz)"} />
+          <circle cx="46.5" cy="6.7" r="1.6" fill="#fff6dc" />
+        </pattern>
+      </defs>
+      <rect width="100%" height="16" fill={"url(#" + id + "-hilo)"} />
+    </svg>
+  );
+}
+
+// Degradados compartidos por la guirnalda, las esferas y el botín del Grinch.
+function Degradados({ id }: { id: string }) {
+  return (
+    <svg className={styles.degradados} width="0" height="0" focusable="false">
       <defs>
         <radialGradient id={id + "-oro"} cx="32%" cy="25%" r="75%">
           <stop stopColor="#fff2c3" /><stop offset=".4" stopColor="#e5bf76" /><stop offset="1" stopColor="#9f6a2f" />
         </radialGradient>
         <radialGradient id={id + "-azul"} cx="30%" cy="24%" r="80%">
-          <stop stopColor="#87adc1" /><stop offset=".42" stopColor="#33657c" /><stop offset="1" stopColor="#102b3d" />
+          <stop stopColor="#c6ebf2" /><stop offset=".38" stopColor="#4aa5bd" /><stop offset=".76" stopColor="#1d6f8c" /><stop offset="1" stopColor="#0f4660" />
+        </radialGradient>
+        <radialGradient id={id + "-baya"} cx="32%" cy="28%" r="78%">
+          <stop stopColor="#fff0c4" /><stop offset=".5" stopColor="#d9a955" /><stop offset="1" stopColor="#8f6126" />
+        </radialGradient>
+        <radialGradient id={id + "-luz"}>
+          <stop stopColor="#ffe9b8" stopOpacity=".78" /><stop offset=".35" stopColor="#ffd88a" stopOpacity=".3" /><stop offset="1" stopColor="#ffd88a" stopOpacity="0" />
         </radialGradient>
       </defs>
-      <g className={esferaOro}>
-        <path d="M30 0V29" stroke="#d8bf82" strokeWidth=".8" />
-        <rect x="26.5" y="29" width="7" height="5" rx="1.4" fill="#d5b575" />
-        <circle cx="30" cy="44" r="10.5" fill={"url(#" + id + "-oro)"} />
-        <path d="M24 38q-3 3-2 6" stroke="#fff6da" strokeWidth="1.6" strokeLinecap="round" opacity=".65" />
-      </g>
-      {(escena === "regalo" || escena === "decorada") && (
-        <g className={escena === "regalo" ? styles.esferaColgandose : undefined} data-adorno="calaverita">
-          <path d="M30 0V29" stroke="#d8bf82" strokeWidth=".8" />
-          <rect x="27" y="29" width="6" height="4" rx="1" fill="#d5b575" />
-          <Calaverita />
+    </svg>
+  );
+}
+
+// ── Esferas ──────────────────────────────────────────────────────────────────
+// Cuelgan de la guirnalda. El hilo de la dorada se queda aunque se la lleven:
+// así se nota que falta, y de ese mismo hilo cuelga Jack su calaverita.
+function Esferas({ id, escena }: { id: string; escena: Escena }) {
+  const esferaOro = escena === "robo" ? styles.esferaRobandose
+    : escena === "regalo" ? styles.esferaReemplazandose
+    : escena === "robada" || escena === "decorada" ? styles.esferaRobada : undefined;
+  const hiloOro = escena === "robo" ? styles.tiron : escena === "regalo" ? styles.recibir : undefined;
+  const hiloAzul = escena === "robo" ? styles.roce : escena === "regalo" ? styles.roceJack : undefined;
+  return (
+    <svg className={styles.esferas} viewBox="0 0 86 172" fill="none" focusable="false">
+      <g className={styles.asentarOro}>
+        <g className={hiloOro}>
+          <path d="M30 0V29" stroke="#e2cc94" strokeWidth=".8" />
+          <g className={esferaOro}>
+            <rect x="26.5" y="29" width="7" height="5" rx="1.4" fill="#d5b575" />
+            <circle cx="30" cy="44" r="10.5" fill={"url(#" + id + "-oro)"} />
+            <path d="M24 38q-3 3-2 6" stroke="#fff6da" strokeWidth="1.6" strokeLinecap="round" opacity=".65" />
+          </g>
+          {(escena === "regalo" || escena === "decorada") && (
+            <g className={escena === "regalo" ? styles.esferaColgandose : undefined} data-adorno="calaverita">
+              <rect x="27" y="29" width="6" height="4" rx="1" fill="#d5b575" />
+              <Calaverita />
+            </g>
+          )}
         </g>
-      )}
-      <path d="M64 0V76" stroke="#d8bf82" strokeWidth=".8" />
-      <rect x="61" y="76" width="6" height="4" rx="1" fill="#c7ae74" />
-      <circle cx="64" cy="89" r="10" fill={"url(#" + id + "-azul)"} />
-      <path d="M59 83q-2 2-2 5" stroke="#d5ebf0" strokeWidth="1.3" strokeLinecap="round" opacity=".45" />
+      </g>
+      <g className={styles.asentarAzul}>
+        <g className={hiloAzul}>
+          <path d="M64 0V58" stroke="#e2cc94" strokeWidth=".8" />
+          <rect x="61" y="58" width="6" height="4.5" rx="1.2" fill="#cdb47a" />
+          <circle cx="64" cy="72" r="9.5" fill={"url(#" + id + "-azul)"} />
+          <path d="M59 66q-2.4 2.4-2 5.4" stroke="#e6f6f9" strokeWidth="1.4" strokeLinecap="round" opacity=".6" />
+        </g>
+      </g>
     </svg>
   );
 }
@@ -172,7 +291,6 @@ function Jack() {
             <path d="m39 58-5-5" stroke="#fff0d7" strokeWidth="6" strokeLinecap="round" />
             <path d="m34 54-4-4-1-8m3 10 2-5 1-7m-1 12 5-6" stroke="#fff0d7" strokeWidth="1.7" strokeLinecap="round" />
             <g className={styles.adornoJack}>
-              <path d="M30 29v5" stroke="#d8bf82" strokeWidth=".8" />
               <rect x="27" y="29" width="6" height="4" rx="1" fill="#d5b575" />
               <Calaverita />
             </g>
@@ -224,6 +342,7 @@ export function BannerBienvenida({
         try {
           if (!fecha || window.localStorage.getItem(clave) === fecha) return;
           window.localStorage.setItem(clave, fecha);
+          window.localStorage.setItem(claveVisitante(usuarioId), anotarVisita(fecha, elegida));
         } catch {
           // Si el navegador bloquea el almacenamiento, conservar solo los adornos.
           return;
@@ -262,7 +381,17 @@ export function BannerBienvenida({
     const arranque = window.setTimeout(() => {
       const fecha = fechaNavidena();
       setNavidad(!!fecha || !!prueba);
-      setEscena("espera");
+      let inicial: Escena = "espera";
+      if (!prueba && fecha && usuarioId) {
+        // Lo que dejó la visita de hoy sigue ahí al volver a entrar.
+        try {
+          const previa = visitaAnotada(window.localStorage.getItem(claveVisitante(usuarioId)), fecha);
+          if (previa) inicial = previa === "jack" ? "decorada" : "robada";
+        } catch {
+          // Sin almacenamiento, el banner muestra los adornos completos.
+        }
+      }
+      setEscena(inicial);
       if (!usuarioId || movimiento.matches || !banner.current) return;
       // La vista previa no lee ni modifica el sorteo ni la visita diaria.
       elegida = prueba;
@@ -314,16 +443,11 @@ export function BannerBienvenida({
       <div className={styles.contenido}>{children}</div>
       {navidad && (
         <div className={styles.decoracion} aria-hidden="true">
-          <Pino /><Pino derecha />
-          <div className={styles.guirnalda}>
-            <svg viewBox="0 0 1000 28" preserveAspectRatio="none" fill="none" focusable="false">
-              <path d="M-25 7Q0 25 25 9T75 9T125 9T175 9T225 9T275 9T325 9T375 9T425 9T475 9T525 9T575 9T625 9T675 9T725 9T775 9T825 9T875 9T925 9T975 9T1025 9" stroke="#c7b782" strokeOpacity=".65" strokeWidth=".8" vectorEffect="non-scaling-stroke" />
-            </svg>
-            {LUCES.map((luz, i) => <span key={i} className={styles.luz} style={{ left: luz.x + "%", top: luz.y }} />)}
-          </div>
-          <span className={styles.estrellaUno}>✦</span>
-          <span className={styles.estrellaDos}>✦</span>
-          <div className={styles.margen}>
+          <Degradados id={id} />
+          <HiloDeLuces id={id} />
+          <Guirnalda id={id} />
+          {/* Los visitantes entran por delante de la guirnalda y de las esferas. */}
+          <div className={styles.escenario}>
             <Esferas id={id} escena={escena} />
             {escena === "robo" && <Grinch id={id} />}
             {escena === "regalo" && <Jack />}
