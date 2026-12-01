@@ -13,6 +13,7 @@ import { TIPO_MEDICO_CRITICO_LABEL } from "@/lib/cuidadosCriticos";
 import { AcercaDeModal } from "@/components/AcercaDeModal";
 import { PuntoEnVivo } from "@/components/evaluacionEnLinea/PuntoEnVivo";
 import { Avatar } from "@/components/cuenta/Avatar";
+import { GorroNavideno } from "@/components/cuenta/GorroNavideno";
 import { FormCambioContrasena } from "@/components/cuenta/FormCambioContrasena";
 import { RUTA_MI_PERFIL, puedeTenerPerfil } from "@/lib/cuenta";
 
@@ -339,7 +340,7 @@ function SidebarBody({
             title="Mi perfil"
             className="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2.5 rounded-xl px-1.5 py-1 transition-colors hover:bg-cyan-50 dark:hover:bg-cyan-950/40"
           >
-            <Avatar nombre={profile?.nombre} fotoUrl={profile?.fotoUrl} size="sm" />
+            <GorroNavideno><Avatar nombre={profile?.nombre} fotoUrl={profile?.fotoUrl} size="sm" /></GorroNavideno>
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight font-heading">
                 {roleLabel}
@@ -351,7 +352,7 @@ function SidebarBody({
           </Link>
         ) : (
           <div className="flex items-center gap-2.5 w-full">
-            <Avatar nombre={profile?.nombre} size="sm" />
+            <GorroNavideno><Avatar nombre={profile?.nombre} size="sm" /></GorroNavideno>
             <div className="min-w-0">
               <p className="text-xs font-bold text-slate-900 dark:text-white leading-tight font-heading">
                 {roleLabel}

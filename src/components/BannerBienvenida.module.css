@@ -8,13 +8,12 @@
   min-width: 0;
 }
 
-/* Un margen propio para los adornos mantiene libre el nombre y el turno. */
-.navidad {
-  padding-top: 2.6rem;
-  padding-right: 4.5rem;
-}
-
+/* Los adornos viven en el relleno que el banner ya tiene: en celular el banner
+   mide lo mismo con o sin ellos. Solo donde hay algo a la derecha del saludo
+   (ícono, turno, botón) el contenido se corre para dejarle sitio a las esferas. */
 .decoracion {
+  /* Escala de la esquina navideña: guirnalda, esferas y visitantes. */
+  --s: .72;
   position: absolute;
   inset: 0;
   z-index: 2;
@@ -23,83 +22,126 @@
   user-select: none;
 }
 
+.degradados {
+  position: absolute;
+}
+
+/* El hilo nace en la esquina y se desvanece hacia el saludo. Va volteado para
+   que el dibujo empiece completo desde la derecha, sea cual sea el ancho. */
+.hilo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 16px;
+  transform: scaleX(-1);
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 26%, transparent 84%);
+  mask-image: linear-gradient(to right, #000 0, #000 26%, transparent 84%);
+}
+
 .guirnalda {
   position: absolute;
-  inset: 0 0 auto;
-  height: 28px;
-}
-
-.guirnalda svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.luz {
-  position: absolute;
-  width: 3px;
-  height: 4px;
-  border-radius: 50%;
-  background: #fff4d2;
-  box-shadow: 0 0 4px 1px #ffe3a0b3, 0 0 11px 3px #f3cb7238;
-}
-
-.pino,
-.pinoDerecho {
-  position: absolute;
-  top: -3px;
-  left: -5px;
-  width: 124px;
-  height: 65px;
-}
-
-.pinoDerecho {
-  left: auto;
-  right: -5px;
-  transform: scaleX(-1);
-}
-
-.estrellaUno,
-.estrellaDos {
-  position: absolute;
-  color: #e8c88b;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.estrellaUno {
-  top: 29px;
-  left: 36%;
-  opacity: .8;
-}
-
-.estrellaDos {
-  bottom: 18px;
-  right: 63px;
-  font-size: 12px;
-  opacity: .65;
-}
-
-.margen {
-  position: absolute;
-  top: 25px;
+  top: 0;
   right: 0;
-  width: 70px;
-  height: 160px;
+  width: calc(170px * var(--s));
+  height: calc(104px * var(--s));
+  filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .35));
+}
+
+.escenario {
+  position: absolute;
+  top: calc(6px * var(--s));
+  right: 0;
+  width: calc(86px * var(--s));
+  height: calc(172px * var(--s));
 }
 
 .esferas,
-.grinch {
+.grinch,
+.jack {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
 
+.esferas {
+  filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .3));
+}
+
+/* Al aparecer, las esferas se mecen una vez y quedan quietas. */
+.asentarOro,
+.asentarAzul,
+.tiron,
+.recibir,
+.roce,
+.roceJack {
+  transform-box: view-box;
+}
+
+.asentarOro,
+.tiron,
+.recibir {
+  transform-origin: 30px 0;
+}
+
+.asentarAzul,
+.roce,
+.roceJack {
+  transform-origin: 64px 0;
+}
+
+.asentarOro {
+  animation: asentar 2600ms ease-in-out both;
+}
+
+.asentarAzul {
+  animation: asentar 3000ms ease-in-out 140ms both;
+}
+
+@keyframes asentar {
+  0% { transform: rotate(5deg); }
+  22% { transform: rotate(-3.4deg); }
+  44% { transform: rotate(2.1deg); }
+  64% { transform: rotate(-1.2deg); }
+  82% { transform: rotate(.5deg); }
+  100% { transform: rotate(0); }
+}
+
+/* Algunas luces de la guirnalda titilan despacio, cada grupo a su ritmo. */
+.titilaUno {
+  animation: titilar 4200ms ease-in-out infinite;
+}
+
+.titilaDos {
+  animation: titilar 5400ms ease-in-out 900ms infinite;
+}
+
+.titilaTres {
+  animation: titilar 4800ms ease-in-out 2100ms infinite;
+}
+
+.destello {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: destellar 6400ms ease-in-out infinite;
+}
+
+@keyframes titilar {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .38; }
+}
+
+@keyframes destellar {
+  0%, 100% { opacity: .9; transform: scale(1); }
+  50% { opacity: .35; transform: scale(.68); }
+}
+
 .esferaRobada {
   opacity: 0;
 }
 
+/* ── Grinch: entra, alcanza la esfera dorada y se la lleva ───────────────── */
 .visitante {
   animation: visita 4000ms cubic-bezier(.77, 0, .175, 1) both;
 }
@@ -122,7 +164,16 @@
   animation: llevar 4000ms linear both;
 }
 
-/* Una sola escena decorativa; ninguna animación se repite en bucle. */
+/* El hilo da el tirón cuando le arrancan la esfera y queda meciéndose vacío. */
+.tiron {
+  animation: tiron 4000ms ease-in-out both;
+}
+
+/* Al irse, el Grinch roza la otra esfera. */
+.roce {
+  animation: roce 4000ms ease-in-out both;
+}
+
 @keyframes visita {
   0%, 5% { transform: translateX(110%); opacity: 0; }
   18%, 33% { transform: translateX(20%); opacity: 1; }
@@ -152,40 +203,27 @@
   52%, 100% { opacity: 1; }
 }
 
-@media (min-width: 768px) {
-  .navidad {
-    padding-right: 5.5rem;
-  }
-
-  .pino,
-  .pinoDerecho {
-    width: 145px;
-    height: 74px;
-  }
-
-  .margen {
-    width: 86px;
-    height: 172px;
-  }
-
-  .luz {
-    width: 4px;
-  }
-
-  .estrellaDos {
-    right: 83px;
-  }
+@keyframes tiron {
+  0%, 49% { transform: rotate(0); }
+  52% { transform: rotate(-5deg); }
+  57% { transform: rotate(9deg); }
+  63% { transform: rotate(-6deg); }
+  70% { transform: rotate(3.5deg); }
+  78% { transform: rotate(-2deg); }
+  86% { transform: rotate(1deg); }
+  94%, 100% { transform: rotate(0); }
 }
 
-
-/* Jack entra, saca la calaverita del saco, la cuelga y hace una reverencia. */
-.jack {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+@keyframes roce {
+  0%, 72% { transform: rotate(0); }
+  78% { transform: rotate(-6deg); }
+  85% { transform: rotate(4.5deg); }
+  91% { transform: rotate(-2.6deg); }
+  96% { transform: rotate(1.2deg); }
+  100% { transform: rotate(0); }
 }
 
+/* ── Jack: entra, cuelga la calaverita en lugar de la esfera y se despide ── */
 .visitaJack {
   animation: visitaJack 4800ms cubic-bezier(.77, 0, .175, 1) both;
 }
@@ -216,8 +254,18 @@
   animation: dejarCalaverita 4800ms linear both;
 }
 
+/* La esfera dorada aguanta hasta que la mano de Jack llega con la calaverita. */
 .esferaReemplazandose {
   animation: prepararLugar 4800ms linear both;
+}
+
+/* La calaverita recién colgada se mece cuando Jack la suelta. */
+.recibir {
+  animation: recibir 4800ms ease-in-out both;
+}
+
+.roceJack {
+  animation: roceJack 4800ms ease-in-out both;
 }
 
 @keyframes visitaJack {
@@ -252,11 +300,56 @@
 }
 
 @keyframes prepararLugar {
-  0% { opacity: 1; }
-  3.125%, 100% { opacity: 0; }
+  0%, 44% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes recibir {
+  0%, 56% { transform: rotate(0); }
+  60% { transform: rotate(5deg); }
+  66% { transform: rotate(-4deg); }
+  72% { transform: rotate(2.6deg); }
+  79% { transform: rotate(-1.4deg); }
+  86% { transform: rotate(.6deg); }
+  92%, 100% { transform: rotate(0); }
+}
+
+@keyframes roceJack {
+  0%, 84% { transform: rotate(0); }
+  89% { transform: rotate(-5deg); }
+  94% { transform: rotate(3deg); }
+  98% { transform: rotate(-1deg); }
+  100% { transform: rotate(0); }
+}
+
+/* Con algo a la derecha del saludo, el contenido le deja sitio a las esferas. */
+@media (min-width: 640px) {
+  .navidad .contenido {
+    padding-right: 2.75rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .decoracion {
+    --s: 1;
+  }
+
+  .navidad .contenido {
+    padding-right: 4rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .asentarOro,
+  .asentarAzul,
+  .titilaUno,
+  .titilaDos,
+  .titilaTres,
+  .destello,
+  .tiron,
+  .roce,
+  .recibir,
+  .roceJack,
   .visitante,
   .brazo,
   .mirada,
@@ -283,7 +376,7 @@
     display: none;
   }
 
-  .navidad {
-    padding: 1.75rem;
+  .navidad .contenido {
+    padding-right: 0;
   }
 }

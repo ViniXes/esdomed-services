@@ -56,4 +56,16 @@ assert.equal(visitaDePrueba("", true), null);
 assert.equal(visitaDePrueba("?jack=0", true), null);
 assert.equal(visitaDePrueba("?grinch=1&jack=1", true), "jack");
 
-console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido y vistas previas correctos.");
+// Lo que dejó la visita se recuerda solo ese día y en una clave aparte.
+const { claveVisitante, anotarVisita, visitaAnotada } = modulo.exports;
+assert.equal(claveVisitante("usuario-a"), "esdomed:navidad:v1:usuario-a:visitante");
+assert.notEqual(claveVisitante("usuario-a"), claveNavidad("usuario-a"));
+assert.equal(visitaAnotada(anotarVisita(hoy, "grinch"), hoy), "grinch");
+assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), hoy), "jack");
+assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), "2026-12-02"), null);
+assert.equal(visitaAnotada(null, hoy), null);
+assert.equal(visitaAnotada(hoy, hoy), null);
+assert.equal(visitaAnotada(hoy + "|otro", hoy), null);
+assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), null), null);
+
+console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita y vistas previas correctos.");

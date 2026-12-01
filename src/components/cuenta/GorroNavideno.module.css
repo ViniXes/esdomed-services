@@ -1,0 +1,38 @@
+.marco {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+/* Medidas en porcentaje del avatar: el gorro sirve igual para cualquier tamaño. */
+.gorro {
+  position: absolute;
+  top: -44%;
+  left: -9%;
+  width: 82%;
+  height: auto;
+  pointer-events: none;
+  transform: rotate(-18deg);
+  transform-origin: 45% 78%;
+  filter: drop-shadow(0 1px 1px rgb(15 23 42 / .28));
+  animation: posarse 520ms cubic-bezier(.2, .8, .2, 1) 300ms both;
+}
+
+/* Cae sobre la foto y se acomoda, una sola vez. */
+@keyframes posarse {
+  0% { opacity: 0; transform: translateY(-28%) rotate(-36deg); }
+  62% { opacity: 1; transform: translateY(4%) rotate(-13deg); }
+  100% { opacity: 1; transform: translateY(0) rotate(-18deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gorro {
+    animation: none;
+  }
+}
+
+@media print {
+  .gorro {
+    display: none;
+  }
+}
