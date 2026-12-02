@@ -64,12 +64,12 @@ export function sortearVisitaNavidena(
 // vez, y recargar una no adelanta ni repite la visita.
 
 /** Una visita del Grinch (y una de un invitado) por cada tramo de este largo. */
-export const TRAMO_VISITA_PANTALLA_MIN = 20;
+export const TRAMO_VISITA_PANTALLA_MIN = 10;
 /** Dentro del tramo, el robo cae entre estos minutos (al azar, fijo para ese tramo). */
-export const ROBO_PANTALLA_DESDE_MIN = 3;
-export const ROBO_PANTALLA_HASTA_MIN = 14;
+export const ROBO_PANTALLA_DESDE_MIN = 2;
+export const ROBO_PANTALLA_HASTA_MIN = 5;
 /** Lo que tarda el Grinch en devolver la esfera. */
-export const ESFERA_FUERA_MIN = 4;
+export const ESFERA_FUERA_MIN = 2;
 
 /** Los que solo se asoman en la pantalla de llamados: no se llevan ni dejan nada. */
 export type InvitadoPantalla = "santa" | "reno";
@@ -78,9 +78,9 @@ export const DURACION_INVITADO_MS: Record<InvitadoPantalla, number> = {
   reno: 4_600,
 };
 /** Lo más cerca que un invitado pasa del robo, de la devolución o del cambio de tramo. */
-export const DISTANCIA_INVITADO_MIN = 2;
+export const DISTANCIA_INVITADO_MIN = 1;
 /** Cuánto espera el invitado a que la pantalla se quede quieta; después, esa visita se pierde. */
-export const ESPERA_INVITADO_MS = 90_000;
+export const ESPERA_INVITADO_MS = 50_000;
 
 const MINUTO_MS = 60_000;
 
