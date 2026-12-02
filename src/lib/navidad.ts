@@ -59,9 +59,9 @@ export function sortearVisitaNavidena(
 // ── Pantalla de llamados (TV de la sala de espera) ───────────────────────────
 // Después de cada llamado, cuando la pantalla lleva un rato quieta, entra uno de
 // los tres visitantes, al azar (pedido del usuario, 2026-12-02: con el horario
-// por reloj nadie alcanzaba a ver ninguno). El Grinch se lleva la esfera dorada y
-// en su siguiente turno la devuelve; Santa y Rodolfo solo se asoman. Un llamado
-// nuevo corta la visita al instante.
+// por reloj nadie alcanzaba a ver ninguno), y mientras no hay llamados, uno cada
+// 30 s. El Grinch se lleva la esfera dorada y en su siguiente turno la devuelve;
+// Santa y Rodolfo solo se asoman. Un llamado nuevo corta la visita al instante.
 
 /** Los que solo se asoman en la pantalla de llamados: no se llevan ni dejan nada. */
 export type InvitadoPantalla = "santa" | "reno";
@@ -74,8 +74,8 @@ export type VisitaPantalla = "robo" | "devolucion" | InvitadoPantalla;
 
 /** Tras un llamado, la pantalla debe quedarse quieta este rato para que entre un visitante. */
 export const CALMA_TRAS_LLAMADO_MS = 10_000;
-/** Si no llegan más llamados, el Grinch devuelve la esfera cuando lleva fuera este rato. */
-export const ESFERA_FUERA_MS = 2 * 60_000;
+/** Sin llamados, entra otro visitante cuando pasa este rato desde la visita anterior (o el último llamado). */
+export const REPOSO_ENTRE_VISITAS_MS = 30_000;
 
 // Azar con semilla: el mismo llamado da el mismo visitante en todas las
 // pantallas de la sala, porque todas reciben los mismos llamados.
