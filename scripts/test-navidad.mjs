@@ -95,15 +95,61 @@ for (let i = 0; i < 2000; i++) {
   assert.equal(esferaFueraEnPantalla(t0), false);
   robos.push(visita.robo);
 }
-// Entre una visita y la siguiente pasan de 15 a 65 minutos, y no cae siempre al mismo minuto.
+// Una visita cada 20 minutos: entre una y la siguiente pasan de 9 a 31, y no cae siempre al mismo minuto.
+assert.equal(TRAMO_VISITA_PANTALLA_MIN, 20);
 const separaciones = robos.slice(1).map((r, i) => (r - robos[i]) / MIN);
 const minimoEntre = TRAMO_VISITA_PANTALLA_MIN - (ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
 const maximoEntre = TRAMO_VISITA_PANTALLA_MIN + (ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
-assert.deepEqual([minimoEntre, maximoEntre], [15, 65]);
+assert.deepEqual([minimoEntre, maximoEntre], [9, 31]);
 assert.ok(separaciones.every((s) => s > minimoEntre && s < maximoEntre));
 const minutos = new Set(robos.map((r) => Math.floor((r % TRAMO) / MIN)));
 assert.equal(minutos.size, ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
 const promedio = separaciones.reduce((a, b) => a + b, 0) / separaciones.length;
 assert.ok(Math.abs(promedio - TRAMO_VISITA_PANTALLA_MIN) < 0.1);
 
-console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita, vistas previas y horario de la pantalla correctos.");
+// Invitados de la pantalla: Santa y Rodolfo se turnan, uno por tramo, lejos del Grinch.
+const {
+  invitadoDePantalla, invitadoPorEntrar,
+  DISTANCIA_INVITADO_MIN, ESPERA_INVITADO_MS, DURACION_INVITADO_MS,
+} = modulo.exports;
+const LEJOS = DISTANCIA_INVITADO_MIN * MIN;
+// Aunque espere todo lo que puede y haga la visita completa, no alcanza al Grinch ni al tramo siguiente.
+const loMasQueTarda = ESPERA_INVITADO_MS + Math.max(...Object.values(DURACION_INVITADO_MS));
+assert.ok(loMasQueTarda < LEJOS);
+const cuenta = { santa: 0, reno: 0 };
+const antesDelRobo = { si: 0, no: 0 };
+const llegadas = new Set();
+for (let i = 0; i < 2000; i++) {
+  const t0 = inicio + i * TRAMO;
+  const { robo, devolucion } = visitaDePantalla(t0);
+  const invitado = invitadoDePantalla(t0);
+  // El mismo en cualquier momento del tramo y en cualquier equipo.
+  assert.deepEqual(invitadoDePantalla(t0 + TRAMO - 1), invitado);
+  assert.deepEqual(invitadoDePantalla(t0 + 7 * MIN), invitado);
+  cuenta[invitado.quien]++;
+  // Se turnan: el tramo siguiente es del otro.
+  assert.notEqual(invitadoDePantalla(t0 + TRAMO).quien, invitado.quien);
+  // Llega dentro de su tramo y termina antes de que empiece el otro.
+  assert.ok(invitado.llega >= t0 + MIN);
+  assert.ok(invitado.llega + loMasQueTarda < t0 + TRAMO);
+  // Nunca coincide con el Grinch: o termina antes del robo o llega después de la devolución.
+  const antes = invitado.llega < robo;
+  if (antes) assert.ok(invitado.llega + loMasQueTarda < robo);
+  else assert.ok(invitado.llega >= devolucion + LEJOS);
+  antesDelRobo[antes ? "si" : "no"]++;
+  // La esfera está en su sitio mientras el invitado puede entrar.
+  assert.equal(esferaFueraEnPantalla(invitado.llega), false);
+  assert.equal(esferaFueraEnPantalla(invitado.llega + loMasQueTarda), false);
+  // Puede entrar desde su hora y hasta que se acaba la espera.
+  assert.equal(invitadoPorEntrar(invitado.llega - 1, invitado.llega), false);
+  assert.equal(invitadoPorEntrar(invitado.llega, invitado.llega), true);
+  assert.equal(invitadoPorEntrar(invitado.llega + ESPERA_INVITADO_MS - 1, invitado.llega), true);
+  assert.equal(invitadoPorEntrar(invitado.llega + ESPERA_INVITADO_MS, invitado.llega), false);
+  llegadas.add(Math.floor((invitado.llega - t0) / MIN));
+}
+assert.deepEqual(cuenta, { santa: 1000, reno: 1000 });
+// Usa los dos ratos libres y no cae siempre al mismo minuto.
+assert.ok(antesDelRobo.si > 300 && antesDelRobo.no > 300);
+assert.ok(llegadas.size >= 12);
+
+console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita, vistas previas y horario de la pantalla (Grinch cada 20 min, Santa y Rodolfo por turnos) correctos.");

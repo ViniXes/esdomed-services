@@ -13,6 +13,7 @@ import {
   LogOut,
   Megaphone,
   PencilLine,
+  Ribbon,
   RotateCcw,
   Send,
   Stethoscope,
@@ -33,7 +34,9 @@ import {
 } from "@/lib/consultaExterna/circuito";
 import { ESPECIALIDADES_CE, ESTACIONES_CE, especialidadPorId } from "@/lib/consultaExterna/especialidades";
 import { buscarCitas } from "@/lib/consultaExterna/busqueda";
-import { leerCitasDelDia, publicarMensajePantalla, quitarLlamadoDePantalla } from "@/lib/consultaExterna/estacionDatos";
+import { leerCitasDelDia, publicarAnuncioVih, publicarMensajePantalla, quitarLlamadoDePantalla } from "@/lib/consultaExterna/estacionDatos";
+import { TEXTO_ANUNCIO_VIH } from "@/lib/consultaExterna/anuncioVih";
+import { fechaNavidena } from "@/lib/navidad";
 import type { CitaCEConId } from "@/lib/consultaExterna/tipos";
 import { hoyLocalISO } from "@/lib/esdomed/expedientesProgramados";
 
@@ -134,6 +137,9 @@ export function MensajesPantalla({ porNombre, regreso, onSalir, leerAgenda = lee
   const [errorLista, setErrorLista] = useState("");
   // Paso que faltaba cuando se intentó enviar: su aviso se resalta hasta completarlo.
   const [insistirEn, setInsistirEn] = useState<PasoMensaje | "">("");
+  // Invitación del Día Mundial del VIH: solo en diciembre (se decide al montar, como la fecha de la lista).
+  const [hayVih, setHayVih] = useState(false);
+  const [vih, setVih] = useState<"" | "enviando" | "enviada" | "error">("");
   const refTexto = useRef<HTMLTextAreaElement>(null);
   const refDestino = useRef<HTMLFieldSetElement>(null);
   const leyendoAgenda = useRef(false);
@@ -145,6 +151,7 @@ export function MensajesPantalla({ porNombre, regreso, onSalir, leerAgenda = lee
     const ultimo = leerJSON<Partial<Eleccion>>(CLAVE_CONSULTORIO, {});
     /* eslint-disable react-hooks/set-state-in-effect */
     setFechaLista(hoy);
+    setHayVih(fechaNavidena() !== null);
     setEnviados(leerJSON<Enviado[]>(claveEnviados(hoy), []));
     if (ultimo.especialidadId && especialidadPorId(ultimo.especialidadId)) {
       setEleccion((e) => ({ ...e, especialidadId: ultimo.especialidadId!, numero: ultimo.numero ?? "" }));
@@ -314,6 +321,20 @@ export function MensajesPantalla({ porNombre, regreso, onSalir, leerAgenda = lee
       setError("No se envió. Revise la conexión e intente de nuevo; el mensaje sigue escrito.");
     } finally {
       setEnviando(false);
+    }
+  };
+
+  // Un toque y sale en todas las pantallas; otro la vuelve a anunciar.
+  const enviarVih = async () => {
+    if (vih === "enviando") return;
+    setVih("enviando");
+    try {
+      await publicarAnuncioVih(hoyLocalISO(), porNombre);
+      setVih("enviada");
+      despues(2200, () => setVih((v) => (v === "enviada" ? "" : v)));
+    } catch (err) {
+      console.error("No se pudo enviar la invitación del Día del VIH", err);
+      setVih("error");
     }
   };
 
@@ -693,6 +714,51 @@ export function MensajesPantalla({ porNombre, regreso, onSalir, leerAgenda = lee
             </p>
           )}
         </form>
+
+        {hayVih && (
+          <section className="mt-8" aria-label="Día Mundial del VIH">
+            <button
+              type="button"
+              onClick={() => void enviarVih()}
+              disabled={vih === "enviando"}
+              className={`flex w-full items-center gap-3 rounded-2xl border bg-white p-3 text-left shadow-sm transition-colors disabled:opacity-60 dark:bg-slate-900 ${tactil} ${
+                vih === "enviada"
+                  ? "border-emerald-300 dark:border-emerald-800"
+                  : "border-slate-200 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:hover:border-slate-700 dark:hover:bg-slate-800/60"
+              }`}
+            >
+              {/* El lazo rojo: excepción deliberada a la paleta (símbolo del VIH). */}
+              <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400" aria-hidden="true">
+                <Ribbon size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold text-slate-900 dark:text-white">Día Mundial del VIH</span>
+                <span className="block text-xs text-slate-500 dark:text-slate-400">{TEXTO_ANUNCIO_VIH} Acercarse al stand conmemorativo.</span>
+              </span>
+              <span
+                className={`inline-flex flex-shrink-0 items-center gap-1.5 text-sm font-semibold ${
+                  vih === "enviada" ? "text-emerald-700 dark:text-emerald-400" : "text-blue-700 dark:text-cyan-300"
+                }`}
+              >
+                {vih === "enviando" ? (
+                  <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                ) : vih === "enviada" ? (
+                  <Check size={16} strokeWidth={2.75} aria-hidden="true" />
+                ) : (
+                  <Send size={15} aria-hidden="true" />
+                )}
+                {vih === "enviando" ? "Enviando…" : vih === "enviada" ? "Enviada" : "Enviar"}
+              </span>
+            </button>
+            <p className="sr-only" aria-live="polite">{vih === "enviada" ? "Invitación enviada a las pantallas" : ""}</p>
+            {vih === "error" && (
+              <p role="alert" className="mt-2 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                <AlertTriangle size={16} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
+                No se envió la invitación. Revise la conexión e intente de nuevo.
+              </p>
+            )}
+          </section>
+        )}
 
         {enviados.length > 0 && (
           <section className="mt-10" aria-labelledby="enviados-titulo">
