@@ -1,10 +1,24 @@
-// La temporada y el límite compartido siguen la fecha del hospital.
-export type VisitanteNavideno = "grinch" | "jack";
+// La temporada sigue la fecha del hospital.
 
-export const PROBABILIDAD_VISITA_NAVIDENA = 0.08;
+// ── Banner de bienvenida ─────────────────────────────────────────────────────
+// Cada vez que alguien abre el Inicio (o lo recarga) entra un visitante al azar,
+// sin repetir al de la vez anterior (pedido del usuario, 2026-12-02: con el
+// sorteo diario del 8 % casi nadie los veía). Si el Grinch se llevó la esfera
+// dorada, la visita siguiente es él mismo devolviéndola. Todo vive en el
+// navegador de cada persona: no cuesta lecturas de Firestore ni llamadas al servidor.
+
+/** Los que pueden entrar al banner (Jack no va en la pantalla de llamados). */
+export type VisitanteNavideno = "grinch" | "jack" | "santa" | "reno" | "muneco";
+export const VISITANTES_BANNER: readonly VisitanteNavideno[] = ["grinch", "jack", "santa", "reno", "muneco"];
+/** Quién entra esta vez: un visitante, o el Grinch que devuelve la esfera. */
+export type VisitaBanner = VisitanteNavideno | "devolucion";
+
 export const DURACION_VISITA_MS: Record<VisitanteNavideno, number> = {
   grinch: 4_000,
   jack: 4_800,
+  santa: 5_200,
+  reno: 4_600,
+  muneco: 5_000,
 };
 
 const calendario = new Intl.DateTimeFormat("en-CA", {
@@ -21,39 +35,47 @@ export function fechaNavidena(ahora = new Date()): string | null {
   return [parte("year"), parte("month"), parte("day")].join("-");
 }
 
-export function claveNavidad(usuarioId: string): string {
-  // Conservar la clave del Grinch respeta las visitas que ya ocurrieron hoy.
-  return "esdomed:navidad:v1:" + usuarioId;
+/** Lo que el banner recuerda entre visitas, por persona y navegador. */
+export interface RecuerdoBanner {
+  /** Quién vino la última vez, para no repetirlo. */
+  anterior: VisitanteNavideno | null;
+  /** El Grinch se llevó la esfera dorada y todavía no la devuelve. */
+  robada: boolean;
 }
 
-// Quién visitó hoy va en una clave aparte: la de `claveNavidad` guarda solo la
-// fecha y cambiarle el formato repetiría la visita de quien ya la tuvo hoy.
-export function claveVisitante(usuarioId: string): string {
-  return claveNavidad(usuarioId) + ":visitante";
+// Clave nueva: la del sorteo diario (v1) guardaba solo una fecha.
+export function claveBanner(usuarioId: string): string {
+  return "esdomed:navidad:v2:" + usuarioId;
 }
 
-export function anotarVisita(fecha: string, visitante: VisitanteNavideno): string {
-  return fecha + "|" + visitante;
+export function leerRecuerdo(valor: string | null): RecuerdoBanner {
+  try {
+    const r = JSON.parse(valor ?? "null") as Partial<RecuerdoBanner> | null;
+    const anterior = VISITANTES_BANNER.find((v) => v === r?.anterior) ?? null;
+    return { anterior, robada: r?.robada === true };
+  } catch {
+    return { anterior: null, robada: false };
+  }
 }
 
-// Lo que dejó la visita (la esfera robada o la calaverita) dura hasta medianoche.
-export function visitaAnotada(valor: string | null, fecha: string | null): VisitanteNavideno | null {
-  if (!valor || !fecha) return null;
-  const [dia, visitante] = valor.split("|");
-  if (dia !== fecha) return null;
-  return visitante === "grinch" || visitante === "jack" ? visitante : null;
+/**
+ * Quién entra esta vez: con la esfera fuera, el Grinch que la devuelve; si no,
+ * uno de los cinco al azar, sin repetir al de la vez anterior.
+ */
+export function visitaDelBanner(recuerdo: RecuerdoBanner, azar: number): VisitaBanner {
+  if (recuerdo.robada) return "devolucion";
+  const posibles = VISITANTES_BANNER.filter((v) => v !== recuerdo.anterior);
+  const i = Math.floor(azar * posibles.length);
+  return posibles[Number.isFinite(i) ? Math.min(posibles.length - 1, Math.max(0, i)) : 0];
 }
 
-export function sortearVisitaNavidena(
-  fecha: string | null,
-  ultimoDiaVisto: string | null,
-  diaIntentadoEnSesion: string | null,
-  azar: number,
-): VisitanteNavideno | null {
-  if (!fecha || ultimoDiaVisto === fecha || diaIntentadoEnSesion === fecha
-    || !(azar >= 0 && azar < PROBABILIDAD_VISITA_NAVIDENA)) return null;
-  // Un solo sorteo: 4 % Grinch, 4 % Jack y 92 % sin visita.
-  return azar < PROBABILIDAD_VISITA_NAVIDENA / 2 ? "grinch" : "jack";
+/**
+ * Lo que queda después de la visita. La esfera robada sigue fuera hasta que el
+ * Grinch vuelve a colgarla; la calaverita de Jack dura solo mientras la página
+ * sigue abierta.
+ */
+export function recuerdoTras(visita: VisitaBanner): RecuerdoBanner {
+  return { anterior: visita === "devolucion" ? "grinch" : visita, robada: visita === "grinch" };
 }
 
 // ── Pantalla de llamados (TV de la sala de espera) ───────────────────────────
@@ -66,9 +88,11 @@ export function sortearVisitaNavidena(
 /** Los que solo se asoman en la pantalla de llamados: no se llevan ni dejan nada. */
 export type InvitadoPantalla = "santa" | "reno";
 export const DURACION_INVITADO_MS: Record<InvitadoPantalla, number> = {
-  santa: 5_200,
-  reno: 4_600,
+  santa: DURACION_VISITA_MS.santa,
+  reno: DURACION_VISITA_MS.reno,
 };
+/** Los que solo se asoman, en la pantalla o en el banner (el muñeco de nieve es solo del banner). */
+export type InvitadoNavideno = InvitadoPantalla | "muneco";
 /** Quién entra tras un llamado: el Grinch a robar o a devolver la esfera, o un invitado. */
 export type VisitaPantalla = "robo" | "devolucion" | InvitadoPantalla;
 
@@ -114,7 +138,7 @@ export function visitaTrasLlamado(
 export function visitaDePrueba(busqueda: string, permitida: boolean): VisitanteNavideno | null {
   if (!permitida) return null;
   const parametros = new URLSearchParams(busqueda);
-  if (parametros.get("jack") === "1") return "jack";
-  if (parametros.get("grinch") === "1") return "grinch";
-  return null;
+  // Si piden varios, manda el primero de esta lista.
+  const orden: VisitanteNavideno[] = ["muneco", "reno", "santa", "jack", "grinch"];
+  return orden.find((v) => parametros.get(v) === "1") ?? null;
 }

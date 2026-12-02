@@ -10,7 +10,7 @@ const js = ts.transpileModule(fuente, {
 }).outputText;
 const modulo = { exports: {} };
 new Function("exports", "module", js)(modulo.exports, modulo);
-const { fechaNavidena, claveNavidad, sortearVisitaNavidena, visitaDePrueba, PROBABILIDAD_VISITA_NAVIDENA } = modulo.exports;
+const { fechaNavidena, visitaDePrueba } = modulo.exports;
 
 // La temporada empieza y termina a medianoche del hospital, no de UTC.
 assert.equal(fechaNavidena(new Date("2026-12-01T05:59:59Z")), null);
@@ -19,54 +19,55 @@ assert.equal(fechaNavidena(new Date("2027-01-01T05:59:59Z")), "2026-12-31");
 assert.equal(fechaNavidena(new Date("2027-01-01T06:00:00Z")), null);
 assert.equal(fechaNavidena(new Date("2027-12-15T18:00:00Z")), "2027-12-15");
 
-const hoy = "2026-12-01";
-assert.equal(sortearVisitaNavidena(hoy, null, null, 0), "grinch");
-assert.equal(sortearVisitaNavidena(hoy, null, null, 0.039), "grinch");
-assert.equal(sortearVisitaNavidena(hoy, null, null, 0.04), "jack");
-assert.equal(sortearVisitaNavidena(hoy, null, null, 0.079), "jack");
-assert.equal(sortearVisitaNavidena(hoy, null, null, PROBABILIDAD_VISITA_NAVIDENA), null);
-
-// El 8 % total no se duplica al añadir al segundo personaje.
-const reparto = { grinch: 0, jack: 0, ninguna: 0 };
-for (let i = 0; i < 1000; i++) {
-  reparto[sortearVisitaNavidena(hoy, null, null, i / 1000) ?? "ninguna"]++;
+// Banner: cada vez que se abre entra uno de los cinco, sin repetir al anterior;
+// con la esfera fuera, siempre el Grinch que la devuelve.
+const { claveBanner, leerRecuerdo, visitaDelBanner, recuerdoTras, VISITANTES_BANNER, DURACION_VISITA_MS } = modulo.exports;
+assert.deepEqual([...VISITANTES_BANNER], ["grinch", "jack", "santa", "reno", "muneco"]);
+assert.equal(claveBanner("usuario-a"), "esdomed:navidad:v2:usuario-a");
+assert.notEqual(claveBanner("usuario-a"), claveBanner("usuario-b"));
+const vacio = { anterior: null, robada: false };
+assert.deepEqual(leerRecuerdo(null), vacio);
+assert.deepEqual(leerRecuerdo("no es json{"), vacio);
+assert.deepEqual(leerRecuerdo("2026-12-01"), vacio);
+assert.deepEqual(leerRecuerdo(JSON.stringify({ anterior: "otro", robada: "si" })), vacio);
+assert.deepEqual(leerRecuerdo(JSON.stringify(recuerdoTras("grinch"))), { anterior: "grinch", robada: true });
+assert.deepEqual(recuerdoTras("devolucion"), { anterior: "grinch", robada: false });
+assert.deepEqual(recuerdoTras("jack"), { anterior: "jack", robada: false });
+for (const azar of [0, 0.5, 0.999]) assert.equal(visitaDelBanner({ anterior: "santa", robada: true }, azar), "devolucion");
+for (const azar of [-1, NaN, Infinity, 1]) assert.ok(VISITANTES_BANNER.includes(visitaDelBanner(vacio, azar)));
+const conteoBanner = Object.fromEntries(VISITANTES_BANNER.map((v) => [v, 0]));
+let recuerdo = vacio;
+// Azar con semilla (mulberry32): la misma corrida en cada ejecución.
+let semilla = 2026;
+const azar = () => {
+  semilla = (semilla + 0x6d2b79f5) | 0;
+  let t = Math.imul(semilla ^ (semilla >>> 15), 1 | semilla);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+for (let i = 0; i < 5000; i++) {
+  const visita = visitaDelBanner(recuerdo, azar());
+  if (recuerdo.robada) assert.equal(visita, "devolucion");
+  else {
+    assert.notEqual(visita, recuerdo.anterior);
+    conteoBanner[visita]++;
+  }
+  recuerdo = recuerdoTras(visita);
 }
-assert.deepEqual(reparto, { grinch: 40, jack: 40, ninguna: 920 });
+for (const [quien, n] of Object.entries(conteoBanner)) assert.ok(n > 600, quien + " salió " + n + " veces");
+for (const v of VISITANTES_BANNER) assert.ok(DURACION_VISITA_MS[v] >= 4000 && DURACION_VISITA_MS[v] <= 6000);
 
-// Una visita de cualquiera bloquea a ambos; tampoco hay nuevos sorteos al navegar.
-for (const azar of [0.02, 0.06]) {
-  assert.equal(sortearVisitaNavidena(hoy, hoy, null, azar), null);
-  assert.equal(sortearVisitaNavidena(hoy, null, hoy, azar), null);
-  assert.equal(sortearVisitaNavidena(null, null, null, azar), null);
-}
-for (const azar of [-1, NaN, Infinity, 1]) {
-  assert.equal(sortearVisitaNavidena(hoy, null, null, azar), null);
-}
-assert.equal(sortearVisitaNavidena("2026-12-02", hoy, hoy, 0.06), "jack");
-// Mantener la clave anterior conserva las visitas del Grinch ya registradas.
-assert.equal(claveNavidad("usuario-a"), "esdomed:navidad:v1:usuario-a");
-assert.notEqual(claveNavidad("usuario-a"), claveNavidad("usuario-b"));
-
-// Las pruebas requieren administrador o desarrollo y conservan la URL del Grinch.
+// Las vistas previas requieren administrador o desarrollo.
 assert.equal(visitaDePrueba("?jack=1", true), "jack");
 assert.equal(visitaDePrueba("?grinch=1", true), "grinch");
+assert.equal(visitaDePrueba("?santa=1", true), "santa");
+assert.equal(visitaDePrueba("?reno=1", true), "reno");
+assert.equal(visitaDePrueba("?muneco=1", true), "muneco");
 assert.equal(visitaDePrueba("?jack=1", false), null);
-assert.equal(visitaDePrueba("?grinch=1", false), null);
+assert.equal(visitaDePrueba("?muneco=1", false), null);
 assert.equal(visitaDePrueba("", true), null);
 assert.equal(visitaDePrueba("?jack=0", true), null);
 assert.equal(visitaDePrueba("?grinch=1&jack=1", true), "jack");
-
-// Lo que dejó la visita se recuerda solo ese día y en una clave aparte.
-const { claveVisitante, anotarVisita, visitaAnotada } = modulo.exports;
-assert.equal(claveVisitante("usuario-a"), "esdomed:navidad:v1:usuario-a:visitante");
-assert.notEqual(claveVisitante("usuario-a"), claveNavidad("usuario-a"));
-assert.equal(visitaAnotada(anotarVisita(hoy, "grinch"), hoy), "grinch");
-assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), hoy), "jack");
-assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), "2026-12-02"), null);
-assert.equal(visitaAnotada(null, hoy), null);
-assert.equal(visitaAnotada(hoy, hoy), null);
-assert.equal(visitaAnotada(hoy + "|otro", hoy), null);
-assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), null), null);
 
 // Pantalla de llamados: tras cada llamado entra uno de los tres, al azar.
 const { visitaTrasLlamado, quienEsLaVisita, CALMA_TRAS_LLAMADO_MS, REPOSO_ENTRE_VISITAS_MS } = modulo.exports;
@@ -95,4 +96,4 @@ for (let i = 0; i < 3000; i++) {
 // Los tres salen, más o menos parejo.
 for (const [quien, n] of Object.entries(conteo)) assert.ok(n > 500, quien + " salió " + n + " veces");
 
-console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita, vistas previas y visita al azar tras cada llamado en la pantalla correctos.");
+console.log("Navidad: temporada, visita del banner en cada entrada (cinco personajes, el Grinch devuelve la esfera), vistas previas y visita al azar tras cada llamado en la pantalla correctos.");
