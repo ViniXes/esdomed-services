@@ -1,32 +1,12 @@
 import { useId } from "react";
-import type { LlamadoPantalla } from "@/lib/consultaExterna/circuito";
+import { DESTINO_ANUNCIO_VIH, TEXTO_ANUNCIO_VIH, TITULO_ANUNCIO_VIH } from "@/lib/consultaExterna/anuncioVih";
 import styles from "./AnuncioVih.module.css";
 
-// Invitación del Día Mundial del VIH en la pantalla de llamados (pedido del
-// usuario, 2026-12-02). La lanza el botón del pie de la pantalla: entra en la
-// misma fila de turnos que los llamados, se lee con la voz de esa pantalla y no
-// queda en "Últimos llamados", porque no es un llamado. Un llamado real que llega
-// mientras se lee la corta: el llamado manda.
+// Cómo se ve en la tarjeta del llamado la invitación del Día Mundial del VIH
+// (la envía el speaker; ver lib/consultaExterna/anuncioVih.ts).
 //
 // El rojo del lazo es una excepción deliberada al design system (ahí rojo =
 // error o fallecidos): es el símbolo universal de la respuesta al VIH.
-
-const PREFIJO = "anuncio-vih-";
-
-export const TITULO_ANUNCIO_VIH = "Día Mundial del VIH";
-export const TEXTO_ANUNCIO_VIH = "Le hacemos una atenta invitación a participar en la toma de pruebas de VIH.";
-export const DESTINO_ANUNCIO_VIH = "Stand conmemorativo";
-/** Lo que dice la voz (pasa por el diccionario de pronunciación, como todo llamado). */
-export const VOZ_ANUNCIO_VIH = `${TITULO_ANUNCIO_VIH}. ${TEXTO_ANUNCIO_VIH} Acérquese al stand conmemorativo.`;
-
-export function esAnuncioVih(l: { id: string }): boolean {
-  return l.id.startsWith(PREFIJO);
-}
-
-/** La invitación como entrada de la fila de turnos. Solo vive en esta pantalla. */
-export function crearAnuncioVih(ms: number): LlamadoPantalla {
-  return { id: PREFIJO + ms, citaId: "anuncio-vih", destino: "", enMs: ms };
-}
 
 /**
  * El lazo rojo se dibuja solo, de la punta izquierda, por la vuelta de arriba,

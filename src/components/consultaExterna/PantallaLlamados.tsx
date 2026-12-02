@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Gift, Megaphone, Play, Ribbon, Sparkles, Star, Volume2, VolumeX, WifiOff, X } from "lucide-react";
-import { AnuncioVih, crearAnuncioVih, esAnuncioVih, VOZ_ANUNCIO_VIH } from "@/components/consultaExterna/AnuncioVih";
+import { AnuncioVih } from "@/components/consultaExterna/AnuncioVih";
+import { crearAnuncioVih, esAnuncioVih, VOZ_ANUNCIO_VIH } from "@/lib/consultaExterna/anuncioVih";
 import {
   alCambiarVoces,
   anunciarLlamado,
@@ -375,17 +376,16 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
     (ultimos: LlamadoPantalla[], nuevos: LlamadoPantalla[]) => {
       movimiento.current = Date.now();
       listaRef.current = ultimos;
-      // La invitación del Día del VIH no está en la lista: no se quita con ella.
-      cola.current = cola.current.filter((l) => esAnuncioVih(l) || !quitadoDeLaLista(l, ultimos));
+      cola.current = cola.current.filter((l) => !quitadoDeLaLista(l, ultimos));
       const p = principalRef.current;
-      if (p && !esAnuncioVih(p) && quitadoDeLaLista(p, ultimos)) {
+      if (p && quitadoDeLaLista(p, ultimos)) {
         if (turno.current?.id === p.id) {
           turno.current.ctrl.abort();
           turno.current = null;
         }
         mostrar(null);
       }
-      // Un llamado real no espera detrás de la invitación: la corta y se le adelanta.
+      // Un llamado real no espera detrás de la invitación del Día del VIH: la corta y se le adelanta.
       if (nuevos.length > 0 && turno.current && esAnuncioVih(turno.current)) {
         turno.current.ctrl.abort();
         turno.current = null;
@@ -448,15 +448,12 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
     visitar(escenaRef.current === "robada" ? "devolucion" : "robo");
   };
 
-  // Invitación del Día Mundial del VIH: entra en la fila como un llamado más.
-  // Una sola a la vez: otro toque mientras se lee o espera no la repite.
-  const anunciarVih = () => {
+  // Modo de prueba: la invitación del Día Mundial del VIH, como si la enviara el speaker.
+  const simularVih = () => {
     setSonidoListo(true);
     hablar.current = voz;
-    if (cola.current.some(esAnuncioVih) || (turno.current && esAnuncioVih(turno.current))) return;
-    cola.current.push(crearAnuncioVih(Date.now()));
-    setEsperando(new Set(cola.current.map((c) => c.id)));
-    avanzar();
+    const nuevo = crearAnuncioVih("Prueba");
+    recibir(agregarLlamado(listaRef.current, nuevo, MAX_LLAMADOS_PANTALLA), [nuevo]);
   };
 
   // Modo de prueba: Santa o Rodolfo, a pedido.
@@ -495,9 +492,11 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   };
 
   // Lo que espera turno no se ve todavía, ni en grande ni en "Últimos llamados".
+  // La invitación del Día del VIH solo sale en grande durante su turno: no se
+  // queda en pantalla ni pasa a "Últimos llamados".
   const visibles = llamados.filter((l) => !esperando.has(l.id));
-  const actual = principal ?? visibles[0];
-  const anteriores = visibles.filter((l) => l.id !== actual?.id);
+  const actual = principal ?? visibles.find((l) => !esAnuncioVih(l));
+  const anteriores = visibles.filter((l) => l.id !== actual?.id && !esAnuncioVih(l));
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-gradient-to-br from-[#0d2739] via-[#1a4e70] to-[#2b8ca8] text-white">
@@ -612,9 +611,8 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
               Simular llamado
             </button>
           )}
-          {/* En diciembre, por el Día Mundial del VIH (1 de diciembre). */}
-          {navidad && (
-            <button type="button" onClick={anunciarVih} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20">
+          {demo && (
+            <button type="button" onClick={simularVih} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20">
               <Ribbon size={14} aria-hidden="true" />
               Día Mundial del VIH
             </button>
