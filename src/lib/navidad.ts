@@ -57,19 +57,11 @@ export function sortearVisitaNavidena(
 }
 
 // ── Pantalla de llamados (TV de la sala de espera) ───────────────────────────
-// Ahí no hay sorteo por persona: el Grinch pasa una vez por tramo, se lleva la
-// esfera dorada y la devuelve a los pocos minutos. En el rato libre del mismo
-// tramo se asoma un invitado: Santa o Rodolfo, uno cada vez. El horario sale
-// del reloj y no de un azar local: todas las pantallas de una sala lo ven a la
-// vez, y recargar una no adelanta ni repite la visita.
-
-/** Una visita del Grinch (y una de un invitado) por cada tramo de este largo. */
-export const TRAMO_VISITA_PANTALLA_MIN = 10;
-/** Dentro del tramo, el robo cae entre estos minutos (al azar, fijo para ese tramo). */
-export const ROBO_PANTALLA_DESDE_MIN = 2;
-export const ROBO_PANTALLA_HASTA_MIN = 5;
-/** Lo que tarda el Grinch en devolver la esfera. */
-export const ESFERA_FUERA_MIN = 2;
+// Después de cada llamado, cuando la pantalla lleva un rato quieta, entra uno de
+// los tres visitantes, al azar (pedido del usuario, 2026-12-02: con el horario
+// por reloj nadie alcanzaba a ver ninguno). El Grinch se lleva la esfera dorada y
+// en su siguiente turno la devuelve; Santa y Rodolfo solo se asoman. Un llamado
+// nuevo corta la visita al instante.
 
 /** Los que solo se asoman en la pantalla de llamados: no se llevan ni dejan nada. */
 export type InvitadoPantalla = "santa" | "reno";
@@ -77,61 +69,46 @@ export const DURACION_INVITADO_MS: Record<InvitadoPantalla, number> = {
   santa: 5_200,
   reno: 4_600,
 };
-/** Lo más cerca que un invitado pasa del robo, de la devolución o del cambio de tramo. */
-export const DISTANCIA_INVITADO_MIN = 1;
-/** Cuánto espera el invitado a que la pantalla se quede quieta; después, esa visita se pierde. */
-export const ESPERA_INVITADO_MS = 50_000;
+/** Quién entra tras un llamado: el Grinch a robar o a devolver la esfera, o un invitado. */
+export type VisitaPantalla = "robo" | "devolucion" | InvitadoPantalla;
 
-const MINUTO_MS = 60_000;
+/** Tras un llamado, la pantalla debe quedarse quieta este rato para que entre un visitante. */
+export const CALMA_TRAS_LLAMADO_MS = 10_000;
+/** Si no llegan más llamados, el Grinch devuelve la esfera cuando lleva fuera este rato. */
+export const ESFERA_FUERA_MS = 2 * 60_000;
 
-// Azar fijo por tramo: el mismo número en cualquier equipo.
-function azarDeTramo(tramo: number): number {
-  let t = (tramo + 0x6d2b79f5) | 0;
-  t = Math.imul(t ^ (t >>> 15), 1 | t);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+// Azar con semilla: el mismo llamado da el mismo visitante en todas las
+// pantallas de la sala, porque todas reciben los mismos llamados.
+function azarDe(texto: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < texto.length; i++) h = Math.imul(h ^ texto.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h = Math.imul(h ^ (h >>> 13), 3266489909);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-/** La visita del tramo en que cae `ahoraMs`: cuándo se lleva la esfera y cuándo la devuelve. */
-export function visitaDePantalla(ahoraMs: number): { robo: number; devolucion: number } {
-  const tramoMs = TRAMO_VISITA_PANTALLA_MIN * MINUTO_MS;
-  const tramo = Math.floor(ahoraMs / tramoMs);
-  const margen = (ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN) * MINUTO_MS;
-  const robo = tramo * tramoMs + ROBO_PANTALLA_DESDE_MIN * MINUTO_MS + Math.floor(azarDeTramo(tramo) * margen);
-  return { robo, devolucion: robo + ESFERA_FUERA_MIN * MINUTO_MS };
-}
+const VISITANTES_PANTALLA = ["grinch", "santa", "reno"] as const;
+type VisitantePantalla = (typeof VISITANTES_PANTALLA)[number];
 
-/** A esta hora, ¿la esfera dorada de las pantallas está en manos del Grinch? */
-export function esferaFueraEnPantalla(ahoraMs: number): boolean {
-  const { robo, devolucion } = visitaDePantalla(ahoraMs);
-  return ahoraMs >= robo && ahoraMs < devolucion;
+export function quienEsLaVisita(visita: VisitaPantalla): VisitantePantalla {
+  return visita === "robo" || visita === "devolucion" ? "grinch" : visita;
 }
 
 /**
- * El invitado del tramo en que cae `ahoraMs`: quién se asoma y a qué hora llega.
- * Santa y Rodolfo se turnan, un tramo cada uno. Llega en uno de los dos ratos
- * libres del tramo (antes del robo o después de la devolución), lejos del
- * Grinch: así nunca hay dos visitas a la vez.
+ * La visita que toca después del llamado `idLlamado`. Con la esfera fuera, el
+ * Grinch vuelve a colgarla; si no, uno de los tres al azar, sin repetir al de la
+ * vez anterior.
  */
-export function invitadoDePantalla(ahoraMs: number): { quien: InvitadoPantalla; llega: number } {
-  const tramoMs = TRAMO_VISITA_PANTALLA_MIN * MINUTO_MS;
-  const tramo = Math.floor(ahoraMs / tramoMs);
-  const inicio = tramo * tramoMs;
-  const lejos = DISTANCIA_INVITADO_MIN * MINUTO_MS;
-  const { robo, devolucion } = visitaDePantalla(ahoraMs);
-  const antes = Math.max(0, robo - lejos - (inicio + MINUTO_MS));
-  const despues = Math.max(0, inicio + tramoMs - lejos - (devolucion + lejos));
-  // Los tramos negativos no existen: da un azar propio, distinto del que fija el robo.
-  const punto = Math.floor(azarDeTramo(-tramo - 1) * (antes + despues));
-  return {
-    quien: tramo % 2 === 0 ? "santa" : "reno",
-    llega: punto < antes ? inicio + MINUTO_MS + punto : devolucion + lejos + (punto - antes),
-  };
-}
-
-/** Con `ahoraMs` dentro del rato en que el invitado puede entrar (su hora y la espera). */
-export function invitadoPorEntrar(ahoraMs: number, llega: number): boolean {
-  return ahoraMs >= llega && ahoraMs < llega + ESPERA_INVITADO_MS;
+export function visitaTrasLlamado(
+  idLlamado: string,
+  anterior: VisitaPantalla | null,
+  esferaFuera: boolean,
+): VisitaPantalla {
+  if (esferaFuera) return "devolucion";
+  const quien = anterior ? quienEsLaVisita(anterior) : null;
+  const posibles = VISITANTES_PANTALLA.filter((v) => v !== quien);
+  const elegido = posibles[Math.floor(azarDe(idLlamado) * posibles.length)];
+  return elegido === "grinch" ? "robo" : elegido;
 }
 
 export function visitaDePrueba(busqueda: string, permitida: boolean): VisitanteNavideno | null {
