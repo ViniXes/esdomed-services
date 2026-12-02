@@ -23,13 +23,14 @@ import { escucharLlamados } from "@/lib/consultaExterna/estacionDatos";
 import { useAuth } from "@/contexts/AuthContext";
 import { AdornosNavidenos, type EscenaNavidena } from "@/components/navidad/AdornosNavidenos";
 import {
+  CALMA_TRAS_LLAMADO_MS,
   DURACION_INVITADO_MS,
   DURACION_VISITA_MS,
-  esferaFueraEnPantalla,
+  ESFERA_FUERA_MS,
   fechaNavidena,
-  invitadoDePantalla,
-  invitadoPorEntrar,
+  visitaTrasLlamado,
   type InvitadoPantalla,
+  type VisitaPantalla,
 } from "@/lib/navidad";
 import {
   agregarLlamado,
@@ -128,8 +129,6 @@ const CLAVE_VOZ = "ce:pantalla:voz";
 const ANUNCIAR_HASTA_MS = 2 * 60_000;
 /** Ningún llamado se queda en grande menos que esto, aunque la voz falle. */
 const MIN_TURNO_MS = 6000;
-/** Ningún visitante navideño entra hasta que la pantalla lleva este rato sin llamados. */
-const CALMA_PARA_VISITA_MS = 8000;
 
 function horaCorta(ms: number) {
   return new Date(ms).toLocaleTimeString("es-SV", { hour: "numeric", minute: "2-digit" });
@@ -178,10 +177,15 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   const avanzarRef = useRef<() => void>(() => {});
   const destelloT = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Visitas navideñas: la escena al día (para leerla fuera del render), el
-  // temporizador de la visita en curso y cuándo fue lo último que pasó con los llamados.
+  // temporizador de la visita en curso, cuándo fue lo último que pasó con los
+  // llamados, el llamado que todavía debe su visita, la visita anterior y desde
+  // cuándo falta la esfera dorada.
   const escenaRef = useRef<EscenaNavidena>("espera");
   const visitaT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const movimiento = useRef(0);
+  const visitaPendiente = useRef<string | null>(null);
+  const ultimaVisita = useRef<VisitaPantalla | null>(null);
+  const robadaDesde = useRef(0);
 
   useEffect(() => {
     hablar.current = voz && sonidoListo;
@@ -240,13 +244,13 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   }, []);
 
   // ── Visitas navideñas (diciembre) ───────────────────────────────────────
-  // Una vez por tramo el Grinch se lleva la esfera dorada y a los minutos la
-  // devuelve (pedido del usuario, 2026-12-01); en el rato libre del mismo tramo
-  // se asoma un invitado, Santa o Rodolfo (2026-12-02). El horario sale del
-  // reloj (esferaFueraEnPantalla, invitadoDePantalla), no de esta pantalla:
-  // todas las de la sala lo ven a la vez. El llamado manda: nadie entra si la
-  // pantalla no está quieta y, si llega un llamado a media visita, se corta.
-  // Hay una sola visita a la vez (visitaT).
+  // Después de cada llamado, con la pantalla quieta 10 s (sin turno ni cola),
+  // entra uno de los tres al azar: el Grinch, que se lleva la esfera dorada y en
+  // su siguiente visita la devuelve, Santa o Rodolfo (pedido del usuario,
+  // 2026-12-02: con el horario por reloj nadie alcanzaba a ver ninguno). Un
+  // llamado nuevo corta la visita al instante. Hay una sola visita a la vez
+  // (visitaT). El azar sale del id del llamado (visitaTrasLlamado), así las
+  // pantallas de una sala eligen al mismo visitante.
   const ponerEscena = useCallback((e: EscenaNavidena) => {
     escenaRef.current = e;
     setEscena(e);
@@ -286,48 +290,37 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   }, [ponerEscena]);
 
   useEffect(() => {
-    // En el modo de prueba las visitas se piden con sus botones.
-    if (demo || !navidad) return;
+    if (!navidad) return;
     const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
-    let alDia = false;
-    // La hora de llegada del último invitado que ya pasó (o se perdió) en esta pantalla.
-    let invitadoVisto = 0;
     const revisar = () => {
-      if (visitaT.current) return; // hay una visita en curso
+      // Hay una visita en curso, o sin animaciones los visitantes no se ven.
+      if (visitaT.current || sinMovimiento.matches) return;
       const ahora = Date.now();
-      // Sin animaciones los visitantes no se ven: la esfera se queda en su sitio.
-      const animada = !sinMovimiento.matches;
-      const debeFaltar = animada && esferaFueraEnPantalla(ahora);
-      const falta = escenaRef.current === "robada";
-      const { quien, llega } = invitadoDePantalla(ahora);
-      // Al abrir la pantalla a media visita, la esfera ya no está (sin animación)
-      // y el invitado que ya llegó no vuelve a pasar.
-      if (!alDia) {
-        alDia = true;
-        if (debeFaltar !== falta) ponerEscena(debeFaltar ? "robada" : "espera");
-        if (ahora >= llega) invitadoVisto = llega;
-        return;
+      const quieta = !turno.current && cola.current.length === 0 && ahora - movimiento.current >= CALMA_TRAS_LLAMADO_MS;
+      if (!quieta) return;
+      const fuera = escenaRef.current === "robada";
+      let visita: VisitaPantalla | null = null;
+      if (visitaPendiente.current) {
+        visita = visitaTrasLlamado(visitaPendiente.current, ultimaVisita.current, fuera);
+        visitaPendiente.current = null;
+      } else if (fuera && ahora - robadaDesde.current >= ESFERA_FUERA_MS) {
+        // Sin más llamados, la esfera no se queda fuera todo el día.
+        visita = "devolucion";
       }
-      const quieta = !turno.current && cola.current.length === 0 && ahora - movimiento.current >= CALMA_PARA_VISITA_MS;
-      if (debeFaltar !== falta) {
-        if (quieta) visitar(debeFaltar ? "robo" : "devolucion");
-        return;
-      }
-      if (animada && quieta && invitadoVisto !== llega && invitadoPorEntrar(ahora, llega)) {
-        invitadoVisto = llega;
-        asomar(quien);
-      }
+      if (!visita) return;
+      ultimaVisita.current = visita;
+      if (visita === "robo") robadaDesde.current = ahora;
+      if (visita === "robo" || visita === "devolucion") visitar(visita);
+      else asomar(visita);
     };
-    const primera = setTimeout(revisar, 0);
     const t = setInterval(revisar, 1000);
     return () => {
-      clearTimeout(primera);
       clearInterval(t);
       if (visitaT.current) clearTimeout(visitaT.current);
       visitaT.current = null;
       setInvitado(null);
     };
-  }, [asomar, demo, navidad, ponerEscena, visitar]);
+  }, [asomar, navidad, visitar]);
 
   // Un turno: el llamado queda en grande mientras se lee (o, sin voz, lo que
   // tardaría leerse). El tope evita que una voz trabada congele la pantalla.
@@ -354,6 +347,8 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
     const ctrl = new AbortController();
     turno.current = { id: l.id, ctrl };
     movimiento.current = Date.now();
+    // Este llamado debe su visita navideña (entra al quedarse quieta la pantalla).
+    visitaPendiente.current = l.id;
     cortarVisita();
     mostrar(l);
     destellar();
