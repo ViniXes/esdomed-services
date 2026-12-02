@@ -8,7 +8,7 @@ const sinSuscripcion = () => () => {};
 
 // Diciembre en El Salvador. En el servidor siempre es falso, para que la
 // hidratación coincida; el gorro aparece al montar en el navegador.
-function useEsNavidad() {
+export function useEsNavidad() {
   return useSyncExternalStore(sinSuscripcion, () => fechaNavidena() !== null, () => false);
 }
 

@@ -11,6 +11,8 @@ import { CampoCodigo } from "@/components/cuenta/CampoCodigo";
 import { codigoCompleto, completarSegundoPaso, mensajeError2FA, pistaTotp, resolverSegundoPaso } from "@/lib/segundoFactor";
 import { useAuth } from "@/contexts/AuthContext";
 import { rutaInicio } from "@/lib/cuenta";
+import { AdornosNavidenos } from "@/components/navidad/AdornosNavidenos";
+import { GorroNavideno, useEsNavidad } from "@/components/cuenta/GorroNavideno";
 
 // Logo de trazabilidad (public/1c-trazabilidad-*.svg) inline para poder
 // pintarlo según el contexto: la línea y los nodos toman currentColor y el
@@ -39,6 +41,8 @@ export default function LoginPage() {
   // falta el código de la app de autenticación.
   const [resolver, setResolver] = useState<MultiFactorResolver | null>(null);
   const [codigo, setCodigo] = useState("");
+  // Diciembre: la tarjeta lleva la guirnalda, las esferas y los regalos, y el ícono un gorro.
+  const navidad = useEsNavidad();
 
   // Aviso de sesión cerrada por inactividad o por baja del usuario (marca
   // dejada por AuthContext).
@@ -150,11 +154,16 @@ export default function LoginPage() {
         </div>
 
         {/* Card */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl shadow-black/10 dark:shadow-black/40 p-7">
+        {/* En diciembre los adornos van detrás del texto (--adorno-z) y la tarjeta gana un poco de
+            relleno abajo para que los regalos no toquen el último enlace. */}
+        <div className={`relative isolate bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xl shadow-black/10 dark:shadow-black/40 p-7 [--adorno-u:.72px] [--adorno-z:-1] ${navidad ? "pb-12" : ""}`}>
+          {navidad && <AdornosNavidenos escena="espera" rincon esferaRoja />}
           <div className="mb-6 flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1a4e70] to-[#2b8ca8] shadow-sm shadow-cyan-950/25">
-              <MarcaTrazabilidad className="h-6 w-6 text-white" ring="#4fc3dd" />
-            </span>
+            <GorroNavideno>
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#1a4e70] to-[#2b8ca8] shadow-sm shadow-cyan-950/25">
+                <MarcaTrazabilidad className="h-6 w-6 text-white" ring="#4fc3dd" />
+              </span>
+            </GorroNavideno>
             <div>
               <h1 className="text-lg font-bold text-slate-900 dark:text-slate-100 font-heading leading-tight">Iniciar sesión</h1>
               <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300">Portal ESDOMED</p>
