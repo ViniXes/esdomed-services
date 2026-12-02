@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, Download, FileUp, FingerprintPattern, Send } from "lucide-react";
+import { AlertTriangle, Download, FileText, FileUp, FingerprintPattern, Send } from "lucide-react";
 import { collection, getDocs, type Timestamp } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,6 +17,7 @@ import type { ReporteInconsistenciasMarcacion } from "@/types";
 import { nombreMes } from "@/lib/inconsistenciasMarcacion/parser";
 import { etiquetaPeriodo, resumirAlcance, totalesPorMes } from "@/lib/inconsistenciasMarcacion/analisis";
 import { COLECCION_INCONSISTENCIAS } from "@/lib/inconsistenciasMarcacion/personal";
+import { MAX_RESPALDOS, urlPdfDelMes } from "@/lib/inconsistenciasMarcacion/respaldoPdf";
 import { CargarReporteModal } from "./_components/CargarReporteModal";
 import { GraficoDiaSemana, GraficoMeses } from "./_components/Graficos";
 import { PublicarModal } from "./_components/PublicarModal";
@@ -312,18 +313,65 @@ function EstadoPublicacion({ reporte, onGestionar }: { reporte: ReporteInconsist
           )}
         </p>
       </div>
+      <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+        <BotonPdf key={reporte.periodo} periodo={reporte.periodo} />
+        <button
+          type="button"
+          onClick={onGestionar}
+          className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+            p
+              ? "text-blue-700 ring-1 ring-blue-200 hover:bg-blue-50 dark:text-blue-300 dark:ring-blue-900 dark:hover:bg-blue-950/40"
+              : "bg-blue-600 text-white hover:bg-blue-500"
+          }`}
+        >
+          <Send size={14} />
+          {p ? "Gestionar publicación" : "Publicar al personal"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Abre la copia del PDF de RRHH de ese mes (se guardan los últimos 12). */
+function BotonPdf({ periodo }: { periodo: string }) {
+  const [estado, setEstado] = useState<"listo" | "abriendo" | "sin_copia" | "error">("listo");
+
+  const abrir = async () => {
+    // La pestaña se abre en el clic: si se abre después del await, el navegador la bloquea.
+    const pestana = window.open("", "_blank");
+    setEstado("abriendo");
+    try {
+      const url = await urlPdfDelMes(periodo);
+      if (!url) {
+        pestana?.close();
+        setEstado("sin_copia");
+        return;
+      }
+      if (pestana) pestana.location.href = url;
+      else window.location.href = url;
+      setEstado("listo");
+    } catch (e) {
+      console.error("No se pudo abrir la copia del PDF", e);
+      pestana?.close();
+      setEstado("error");
+    }
+  };
+
+  return (
+    <div className="flex flex-col items-stretch gap-1 sm:items-end">
       <button
         type="button"
-        onClick={onGestionar}
-        className={`flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
-          p
-            ? "text-blue-700 ring-1 ring-blue-200 hover:bg-blue-50 dark:text-blue-300 dark:ring-blue-900 dark:hover:bg-blue-950/40"
-            : "bg-blue-600 text-white hover:bg-blue-500"
-        }`}
+        onClick={abrir}
+        disabled={estado === "abriendo"}
+        className="flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold text-blue-700 ring-1 ring-blue-200 transition-colors hover:bg-blue-50 disabled:opacity-60 dark:text-blue-300 dark:ring-blue-900 dark:hover:bg-blue-950/40"
       >
-        <Send size={14} />
-        {p ? "Gestionar publicación" : "Publicar al personal"}
+        <FileText size={14} />
+        {estado === "abriendo" ? "Abriendo…" : "Ver PDF de RRHH"}
       </button>
+      {estado === "sin_copia" && (
+        <span className="text-xs text-slate-500 dark:text-slate-400">No hay copia de este mes: se guardan los últimos {MAX_RESPALDOS} desde que se sube el PDF.</span>
+      )}
+      {estado === "error" && <span className="text-xs text-red-600 dark:text-red-400">No se pudo abrir la copia.</span>}
     </div>
   );
 }

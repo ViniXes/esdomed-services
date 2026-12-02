@@ -9,6 +9,7 @@ import { extraerItemsPdf } from "@/lib/inconsistenciasMarcacion/pdf";
 import { leerReporteDescuentos, nombreMes, type ResultadoLectura } from "@/lib/inconsistenciasMarcacion/parser";
 import { formatoDinero } from "@/lib/inconsistenciasMarcacion/analisis";
 import { borrarCopiasDelMes, COLECCION_INCONSISTENCIAS } from "@/lib/inconsistenciasMarcacion/personal";
+import { guardarPdfDelMes } from "@/lib/inconsistenciasMarcacion/respaldoPdf";
 import type { ReporteInconsistenciasMarcacion } from "@/types";
 
 const capitalizar = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -76,6 +77,13 @@ export function CargarReporteModal({
         cargadoPorNombre: profile.nombre,
       });
       await batch.commit();
+      // Copia del PDF (últimos 12 meses). Si falla, los datos ya quedaron.
+      try {
+        await guardarPdfDelMes(reporte.periodo, archivo);
+      } catch (e) {
+        console.error("No se pudo guardar la copia del PDF", e);
+        window.alert("Los datos del mes se guardaron, pero no se pudo guardar la copia del PDF. Vuelve a subir el archivo para intentarlo de nuevo.");
+      }
       onGuardado(reporte.periodo);
     } catch (e) {
       setError(`No se pudo guardar: ${e instanceof Error ? e.message : "error"}`);

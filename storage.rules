@@ -22,6 +22,18 @@ service firebase.storage {
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
+    // Copias del PDF "Reporte Descuentos" de RRHH (inconsistencias de marcación,
+    // últimos 12 meses). SOLO el admin las sube, abre, lista y borra: traen los
+    // descuentos de todo el personal (2026-12-02). Solo PDF de menos de 20 MB.
+    match /reportes_marcacion/{archivo} {
+      allow read, delete: if request.auth != null
+                   && firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.role == 'admin';
+      allow create, update: if request.auth != null
+                   && firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.role == 'admin'
+                   && request.resource.contentType == 'application/pdf'
+                   && tamanoValido();
+    }
+
     // Adjuntos de trámites de personal. Cada quien escribe (y reemplaza/elimina)
     // únicamente en su propia carpeta. Leer (o listar) la carpeta de otro solo
     // lo hacen el admin y el asistente ESDOMED, que revisan trámites; el rol se
