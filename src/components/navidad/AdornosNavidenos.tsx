@@ -1,10 +1,15 @@
 import { useId } from "react";
+import type { InvitadoPantalla } from "@/lib/navidad";
 import styles from "./AdornosNavidenos.module.css";
 
 // Los adornos de diciembre: una guirnalda de pino que abraza la esquina superior
 // derecha, un hilo de luces que se desvanece hacia la izquierda y dos esferas que
 // cuelgan de la guirnalda, más los visitantes (el Grinch y Jack). Los llevan el
 // banner de bienvenida y la tarjeta del llamado en las pantallas de Consulta Externa.
+// La pantalla de llamados lleva además unos regalos sobre una rama de pino en la
+// esquina inferior izquierda (`rincon`) y recibe a dos invitados que solo se
+// asoman (`invitado`): Santa, por detrás de los regalos, y Rodolfo, por el borde
+// derecho, debajo de las esferas.
 //
 // Se dibujan encima de su contenedor (que debe ser `relative`), sin ocuparle
 // espacio. El tamaño lo decide el contenedor con dos variables CSS: --adorno-u
@@ -20,30 +25,13 @@ import styles from "./AdornosNavidenos.module.css";
  */
 export type EscenaNavidena = "espera" | "robo" | "robada" | "devolucion" | "regalo" | "decorada";
 
-// ── Guirnalda de pino ────────────────────────────────────────────────────────
-// Abraza la esquina superior derecha: corre por el borde de arriba, dobla con la
-// esquina y baja por el borde derecho. Todo cabe en el relleno que el contenedor
-// ya tiene, así que no le quita espacio al contenido.
-// Unidades del viewBox (170 × 104); x = 170 es el borde derecho del contenedor.
-const RECTA = 124;
-const RADIO = 28;
-const BAJADA = 66;
-const ARCO = RADIO * Math.PI / 2;
-const LARGO = RECTA + ARCO + BAJADA;
+// ── Ramas de pino ────────────────────────────────────────────────────────────
+// Una rama abraza una esquina: corre por el borde de arriba, dobla con la esquina
+// y baja por el borde derecho. Todo cabe en el relleno que el contenedor ya tiene,
+// así que no le quita espacio al contenido. Se teje siempre para la esquina
+// superior derecha; la del rincón de los regalos se gira media vuelta al dibujarla.
 
-function espina(d: number) {
-  if (d <= RECTA) return { x: 16 + d, y: 2.5, tx: 1, ty: 0, nx: 0, ny: 1 };
-  if (d <= RECTA + ARCO) {
-    const a = (d - RECTA) / RADIO;
-    return {
-      x: 140 + RADIO * Math.sin(a), y: 30.5 - RADIO * Math.cos(a),
-      tx: Math.cos(a), ty: Math.sin(a), nx: -Math.sin(a), ny: Math.cos(a),
-    };
-  }
-  return { x: 168, y: 30.5 + d - RECTA - ARCO, tx: 0, ty: 1, nx: -1, ny: 0 };
-}
-
-// Azar con semilla: la guirnalda sale igual en cada carga y en cada equipo.
+// Azar con semilla: cada rama sale igual en cada carga y en cada equipo.
 function sembrar(semilla: number) {
   return () => {
     semilla = (semilla + 0x6d2b79f5) | 0;
@@ -59,86 +47,138 @@ const suave = (v: number) => {
 };
 const r1 = (v: number) => Math.round(v * 10) / 10;
 
-// Cuatro capas de agujas, de la sombra a la escarcha. Las ramas crecen desde la
-// esquina hacia las dos puntas, así que las agujas se inclinan alejándose de ella;
-// la guirnalda es más llena en la esquina y se afina hacia las puntas.
-const AGUJAS = (() => {
-  const azar = sembrar(2026);
+/**
+ * `recta`, `radio` y `bajada` son los tres tramos de la rama; `talla` achica las
+ * agujas. El borde derecho del contenedor queda en x = 16 + recta + radio + 2.
+ */
+function ramaDePino({ recta, radio, bajada, semilla, talla = 1 }: {
+  recta: number; radio: number; bajada: number; semilla: number; talla?: number;
+}) {
+  const arco = radio * Math.PI / 2;
+  const largo = recta + arco + bajada;
+  const espina = (d: number) => {
+    if (d <= recta) return { x: 16 + d, y: 2.5, tx: 1, ty: 0, nx: 0, ny: 1 };
+    if (d <= recta + arco) {
+      const a = (d - recta) / radio;
+      return {
+        x: 16 + recta + radio * Math.sin(a), y: 2.5 + radio - radio * Math.cos(a),
+        tx: Math.cos(a), ty: Math.sin(a), nx: -Math.sin(a), ny: Math.cos(a),
+      };
+    }
+    return { x: 16 + recta + radio, y: 2.5 + radio + d - recta - arco, tx: 0, ty: 1, nx: -1, ny: 0 };
+  };
+
+  // Cuatro capas de agujas, de la sombra a la escarcha. Las ramas crecen desde la
+  // esquina hacia las dos puntas, así que las agujas se inclinan alejándose de ella;
+  // la rama es más llena en la esquina y se afina hacia las puntas.
+  const azar = sembrar(semilla);
   const capas = [
     { color: "#134a48", ancho: 1.9, largo: 16.5, cada: 1.3, d: "" },
     { color: "#2a7a62", ancho: 1.5, largo: 14, cada: 2, d: "" },
     { color: "#4fa07e", ancho: 1.2, largo: 10.5, cada: 0.8, d: "" },
     { color: "#bfe3cf", ancho: 0.9, largo: 6, cada: 0.22, d: "" },
   ];
-  const medio = RECTA + ARCO / 2;
-  const aguja = (capa: { d: string }, d: number, grados: number, largo: number, fondo: number) => {
+  const medio = recta + arco / 2;
+  const aguja = (capa: { d: string }, d: number, grados: number, mide: number, fondo: number) => {
     const p = espina(d);
     const sentido = Math.max(-1, Math.min(1, (d - medio) / 18));
     const inclinacion = grados * Math.PI / 180;
     const dx = p.nx * Math.cos(inclinacion) + p.tx * sentido * Math.sin(inclinacion);
     const dy = p.ny * Math.cos(inclinacion) + p.ty * sentido * Math.sin(inclinacion);
-    const escala = largo / (Math.hypot(dx, dy) || 1);
+    const escala = mide / (Math.hypot(dx, dy) || 1);
     capa.d += "M" + r1(p.x + p.nx * fondo) + " " + r1(p.y + p.ny * fondo) + "l" + r1(dx * escala) + " " + r1(dy * escala);
   };
   const lleno = (d: number) =>
-    (0.3 + 0.7 * suave(d / 28)) * (0.3 + 0.7 * suave((LARGO - d) / 24))
+    (0.3 + 0.7 * suave(d / 28)) * (0.3 + 0.7 * suave((largo - d) / 24))
     * (1 + 0.28 * Math.exp(-(((d - medio) / 58) ** 2)));
-  for (let d = 1; d < LARGO; d += 2.2) {
+  for (let d = 1; d < largo; d += 2.2) {
     for (const capa of capas) {
       const cuantas = Math.floor(capa.cada) + (azar() < capa.cada % 1 ? 1 : 0);
       for (let i = 0; i < cuantas; i++) {
-        aguja(capa, d + (azar() - 0.5) * 2.2, 12 + 52 * azar(), capa.largo * lleno(d) * (0.65 + 0.6 * azar()), -1.5 + 3.5 * azar());
+        aguja(capa, d + (azar() - 0.5) * 2.2, 12 + 52 * azar(), capa.largo * talla * lleno(d) * (0.65 + 0.6 * azar()), -1.5 + 3.5 * azar());
       }
     }
   }
   // Ramitas que sobresalen: rompen el borde parejo para que no parezca un fleco.
-  for (let d = 20; d < LARGO - 14; d += 21 + 10 * azar()) {
+  for (let d = 20; d < largo - 14; d += 21 + 10 * azar()) {
     for (let i = 0; i < 5; i++) {
-      aguja(capas[i % 2 ? 1 : 2], d + (i - 2) * 1.1, 4 + i * 13 + 6 * azar(), (15 + 5 * azar()) * lleno(d), 1.5);
+      aguja(capas[i % 2 ? 1 : 2], d + (i - 2) * 1.1, 4 + i * 13 + 6 * azar(), (15 + 5 * azar()) * talla * lleno(d), 1.5);
     }
   }
-  return capas;
-})();
 
-const dentro = (d: number, hondo: number) => {
-  const p = espina(d);
-  return { x: r1(p.x + p.nx * hondo), y: r1(p.y + p.ny * hondo) };
-};
+  /** Un punto de la rama, a `d` de su punta y `hondo` hacia dentro. */
+  const dentro = (d: number, hondo: number) => {
+    const p = espina(d);
+    return { x: r1(p.x + p.nx * hondo), y: r1(p.y + p.ny * hondo) };
+  };
+  return { capas, dentro };
+}
+
+// Guirnalda de la esquina superior derecha. Unidades del viewBox (170 × 104);
+// x = 170 es el borde derecho del contenedor.
+const GUIRNALDA = ramaDePino({ recta: 124, radio: 28, bajada: 66, semilla: 2026 });
 // De la punta de la rama a la esquina y hacia abajo: en ese orden corre la ola del aviso.
-const LUCES = [22, 47, 73, 98, 121, 152, 181, 205, 226].map((d, i) => dentro(d, 7 + (i % 2) * 3));
-const BAYAS = [36, 112, 196].map((d) => dentro(d, 9.5));
+const LUCES = [22, 47, 73, 98, 121, 152, 181, 205, 226].map((d, i) => GUIRNALDA.dentro(d, 7 + (i % 2) * 3));
+const BAYAS = [36, 112, 196].map((d) => GUIRNALDA.dentro(d, 9.5));
 // Solo algunas luces titilan, cada grupo a su ritmo.
 const TITILEO = [styles.titilaUno, undefined, styles.titilaDos, undefined, styles.titilaTres, undefined];
 const PASO_AVISO_MS = 70;
+
+// Rama del rincón de los regalos (viewBox 150 × 120; x = 0 es el borde izquierdo
+// del contenedor e y = 120, el de abajo). Es más corta y de aguja más fina.
+const RAMA_RINCON = ramaDePino({ recta: 104, radio: 22, bajada: 44, semilla: 1224, talla: 0.86 });
+const RINCON_ANCHO = 16 + 104 + 22 + 2;
+const RINCON_ALTO = 120;
+const GIRO_RINCON = "matrix(-1 0 0 -1 " + RINCON_ANCHO + " " + RINCON_ALTO + ")";
+const enRincon = (d: number, hondo: number) => {
+  const p = RAMA_RINCON.dentro(d, hondo);
+  return { x: r1(RINCON_ANCHO - p.x), y: r1(RINCON_ALTO - p.y) };
+};
+// Solo donde la rama no queda tapada por las cajas: la punta, la esquina y el tramo que sube.
+const LUCES_RINCON = [[9, 8], [119, 7], [143, 9], [162, 7]].map(([d, hondo]) => enRincon(d, hondo));
+const BAYAS_RINCON = [[21, 8], [153, 9.5]].map(([d, hondo]) => enRincon(d, hondo));
+
+function Luz({ x, y, id, clase, espera }: { x: number; y: number; id: string; clase?: string; espera?: number }) {
+  return (
+    <g className={clase} style={espera === undefined ? undefined : { animationDelay: espera + "ms" }}>
+      <circle cx={x} cy={y} r="8" fill={"url(#" + id + "-luz)"} />
+      <circle cx={x} cy={y} r="1.8" fill="#fff6dc" />
+    </g>
+  );
+}
+
+function Bayas({ x, y, id }: { x: number; y: number; id: string }) {
+  return (
+    <g fill={"url(#" + id + "-baya)"}>
+      <circle cx={x} cy={y} r="2.3" />
+      <circle cx={x + 3.5} cy={y + 1.5} r="1.9" />
+      <circle cx={x + 1.2} cy={y + 3.6} r="1.7" />
+    </g>
+  );
+}
 
 function Guirnalda({ id, aviso }: { id: string; aviso: boolean }) {
   return (
     <>
       <svg className={styles.guirnalda} viewBox="0 0 170 104" fill="none" focusable="false">
-        {AGUJAS.map((capa) => (
+        {GUIRNALDA.capas.map((capa) => (
           <path key={capa.color} d={capa.d} stroke={capa.color} strokeWidth={capa.ancho} strokeLinecap="round" />
         ))}
-        {BAYAS.map((b, i) => (
-          <g key={i} fill={"url(#" + id + "-baya)"}>
-            <circle cx={b.x} cy={b.y} r="2.3" />
-            <circle cx={b.x + 3.5} cy={b.y + 1.5} r="1.9" />
-            <circle cx={b.x + 1.2} cy={b.y + 3.6} r="1.7" />
-          </g>
-        ))}
+        {BAYAS.map((b, i) => <Bayas key={i} x={b.x} y={b.y} id={id} />)}
       </svg>
       {/* Lo que titila va en su propia capa: así el pino, que es lo costoso de
           pintar, no se vuelve a dibujar en cada cuadro (hay pantallas encendidas
           todo el día). */}
       <svg className={styles.luces} viewBox="0 0 170 104" fill="none" focusable="false">
         {LUCES.map((luz, i) => (
-          <g
+          <Luz
             key={i}
-            className={aviso ? styles.avisa : TITILEO[i % TITILEO.length]}
-            style={aviso ? { animationDelay: i * PASO_AVISO_MS + "ms" } : undefined}
-          >
-            <circle cx={luz.x} cy={luz.y} r="8" fill={"url(#" + id + "-luz)"} />
-            <circle cx={luz.x} cy={luz.y} r="1.8" fill="#fff6dc" />
-          </g>
+            x={luz.x}
+            y={luz.y}
+            id={id}
+            clase={aviso ? styles.avisa : TITILEO[i % TITILEO.length]}
+            espera={aviso ? i * PASO_AVISO_MS : undefined}
+          />
         ))}
         {/* Destello en la punta de la rama. */}
         <path className={styles.destello} d="M8 3Q8 8 13 8Q8 8 8 13Q8 8 3 8Q8 8 8 3Z" fill="#f3dca6" />
@@ -170,7 +210,8 @@ function HiloDeLuces({ id, aviso }: { id: string; aviso: boolean }) {
   );
 }
 
-// Degradados compartidos por la guirnalda, las esferas y el botín del Grinch.
+// Degradados compartidos por la guirnalda, las esferas, el botín del Grinch y la
+// nariz de Rodolfo.
 function Degradados({ id }: { id: string }) {
   return (
     <svg className={styles.degradados} width="0" height="0" focusable="false">
@@ -187,6 +228,15 @@ function Degradados({ id }: { id: string }) {
         <radialGradient id={id + "-luz"}>
           <stop stopColor="#ffe9b8" stopOpacity=".78" /><stop offset=".35" stopColor="#ffd88a" stopOpacity=".3" /><stop offset="1" stopColor="#ffd88a" stopOpacity="0" />
         </radialGradient>
+        <radialGradient id={id + "-rojo"} cx="31%" cy="25%" r="78%">
+          <stop stopColor="#ffd2c8" /><stop offset=".38" stopColor="#dc4650" /><stop offset=".78" stopColor="#a92431" /><stop offset="1" stopColor="#74161f" />
+        </radialGradient>
+        <radialGradient id={id + "-nariz"} cx="34%" cy="28%" r="78%">
+          <stop stopColor="#ffc2b0" /><stop offset=".42" stopColor="#e5404a" /><stop offset="1" stopColor="#a12431" />
+        </radialGradient>
+        <radialGradient id={id + "-brillo"}>
+          <stop stopColor="#ff8a78" stopOpacity=".85" /><stop offset=".4" stopColor="#f2545a" stopOpacity=".34" /><stop offset="1" stopColor="#f2545a" stopOpacity="0" />
+        </radialGradient>
       </defs>
     </svg>
   );
@@ -195,7 +245,9 @@ function Degradados({ id }: { id: string }) {
 // ── Esferas ──────────────────────────────────────────────────────────────────
 // Cuelgan de la guirnalda. El hilo de la dorada se queda aunque se la lleven:
 // así se nota que falta, y de ese mismo hilo cuelga Jack su calaverita.
-function Esferas({ id, escena }: { id: string; escena: EscenaNavidena }) {
+// La roja (`roja`) es de la pantalla de llamados: cuelga a la izquierda de las
+// otras dos, fuera del escenario de los visitantes, y nadie la toca.
+function Esferas({ id, escena, invitado, roja }: { id: string; escena: EscenaNavidena; invitado: InvitadoPantalla | null; roja: boolean }) {
   const esferaOro = escena === "robo" ? styles.esferaRobandose
     : escena === "devolucion" ? styles.esferaVolviendo
     : escena === "regalo" ? styles.esferaReemplazandose
@@ -203,10 +255,20 @@ function Esferas({ id, escena }: { id: string; escena: EscenaNavidena }) {
   const hiloOro = escena === "robo" ? styles.tiron
     : escena === "devolucion" ? styles.recibirDeVuelta
     : escena === "regalo" ? styles.recibir : undefined;
+  // A la azul la rozan los que pasan por su lado: el Grinch, Jack y las astas de Rodolfo.
   const hiloAzul = escena === "robo" || escena === "devolucion" ? styles.roce
-    : escena === "regalo" ? styles.roceJack : undefined;
+    : escena === "regalo" ? styles.roceJack
+    : invitado === "reno" ? styles.roceReno : undefined;
   return (
-    <svg className={styles.esferas} viewBox="0 0 86 172" fill="none" focusable="false">
+    <svg className={styles.esferas + (roja ? " " + styles.conRoja : "")} viewBox="0 0 86 172" fill="none" focusable="false">
+      {roja && (
+        <g className={styles.asentarRoja}>
+          <path d="M-8 0V44" stroke="#e2cc94" strokeWidth=".8" />
+          <rect x="-11.3" y="44" width="6.6" height="4.8" rx="1.3" fill="#d5b575" />
+          <circle cx="-8" cy="58.5" r="10" fill={"url(#" + id + "-rojo)"} />
+          <path d="M-13.7 52.8q-2.8 2.8-1.9 5.6" stroke="#ffe3da" strokeWidth="1.5" strokeLinecap="round" opacity=".65" />
+        </g>
+      )}
       <g className={styles.asentarOro}>
         <g className={hiloOro}>
           <path d="M30 0V29" stroke="#e2cc94" strokeWidth=".8" />
@@ -336,11 +398,208 @@ function Jack() {
   );
 }
 
+// ── Rodolfo ──────────────────────────────────────────────────────────────────
+// Mete la cabeza por el borde derecho, debajo de las esferas: al llegar roza la
+// azul con las astas, se le enciende la nariz y se va. El dibujo va en unidades
+// propias (el centro de la cabeza es 0,0) y se coloca con el translate.
+function Rodolfo({ id }: { id: string }) {
+  return (
+    <svg className={styles.reno} viewBox="0 0 86 172" fill="none" focusable="false">
+      <g className={styles.visitaReno}>
+        <g transform="translate(60 122)">
+          <g className={styles.saludoReno}>
+            {/* Asta del otro lado. */}
+            <path d="M14 -13Q14 -27 22 -36M14.6 -22L8.5 -28.5M17 -30L12.8 -38" stroke="#a9834f" strokeWidth="2.6" strokeLinecap="round" />
+            {/* Cuello: sale por el borde de la tarjeta. */}
+            <path d="M1 10Q7 27 22 37Q32 43 46 47V-3Q28 -9 14 -7Z" fill="#8d5a34" />
+            <path d="M2.4 14Q8.5 28.5 23 37.6Q32 43 46 47V39Q30 36 19 27.5Q11 21 8 12.5Z" fill="#c79b6b" />
+            {/* Collar con cascabel. */}
+            <path d="M5 21Q20 20 39 4" stroke="#bd3842" strokeWidth="6.5" />
+            <path d="M6 18.4Q20 17.4 37.5 2.6" stroke="#db6470" strokeWidth="1" strokeLinecap="round" />
+            <g className={styles.cascabelReno}>
+              <circle cx="10" cy="28" r="4.2" fill={"url(#" + id + "-oro)"} />
+              <path d="M7.6 29.2h4.8M10 29.2v2.2" stroke="#7c5320" strokeWidth=".9" strokeLinecap="round" />
+            </g>
+            <g className={styles.orejaReno}>
+              <path d="M13 -10Q21 -23 30 -18Q28 -8 16 -5Z" fill="#a9713f" stroke="#7c4f2a" strokeWidth=".8" />
+              <path d="M17 -10Q22 -17.5 27 -16Q25 -10.5 18.5 -8Z" fill="#e3a48f" />
+            </g>
+            {/* Cabeza de perfil: mira hacia el llamado. */}
+            <path d="M8 -15Q-2 -15 -9 -8Q-17 -3 -22 -3Q-27 -2 -26 4Q-25 10 -17 11Q-8 12 -2 14Q8 17 15 10Q22 2 19 -8Q16 -15 8 -15Z" fill="#a9713f" stroke="#7c4f2a" strokeWidth=".8" />
+            <path d="M-24.5 -1Q-18 -4.5 -10.5 -1.5Q-6.5 5 -10.5 10.2Q-18 12 -24 8.5Q-27 4 -24.5 -1Z" fill="#dcbb8d" />
+            <path d="M-21.5 8Q-16.5 10.6 -11.5 7.6" stroke="#7c4f2a" strokeWidth="1.1" strokeLinecap="round" />
+            <circle cx="5" cy="5" r="3.4" fill="#e08f7c" opacity=".5" />
+            <g className={styles.ojoReno}>
+              <ellipse cx="-3.2" cy="-5.4" rx="3.1" ry="3.7" fill="#fff6e6" />
+              <circle cx="-4.1" cy="-5" r="2" fill="#2a1d16" />
+              <circle cx="-4.8" cy="-5.9" r=".65" fill="#fff" />
+            </g>
+            <path d="M-7.2 -10.2Q-3 -12.4 1.2 -9.8" stroke="#6b4324" strokeWidth="1.2" strokeLinecap="round" />
+            <path d="M3.5 -14.6Q1.5 -20 6.6 -18.6Q6 -22 10.8 -19.8Q12.4 -16 10 -14Z" fill="#8d5a34" />
+            {/* Asta de este lado. */}
+            <path d="M8.5 -14.5Q6.5 -29 14 -41M7.8 -24L1 -30.5M9.6 -33L4.4 -41" stroke="#dcbd80" strokeWidth="3" strokeLinecap="round" />
+            {/* La nariz roja, con su resplandor. */}
+            <circle className={styles.narizBrilla} cx="-24.5" cy=".5" r="16" fill={"url(#" + id + "-brillo)"} />
+            <circle cx="-24.5" cy=".5" r="5" fill={"url(#" + id + "-nariz)"} />
+            <path d="M-27.4 -1.6q1-1.6 2.8-1.6" stroke="#ffe3da" strokeWidth="1.1" strokeLinecap="round" />
+          </g>
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+// ── Rincón de los regalos ────────────────────────────────────────────────────
+// Esquina inferior izquierda de la pantalla de llamados: arriba cuelga la
+// guirnalda y abajo se apoyan los regalos, sobre una rama más corta. Santa se
+// asoma por detrás de la caja azul, así que va entre la rama y las cajas.
+function Santa() {
+  return (
+    <svg className={styles.santa} viewBox="0 0 150 120" fill="none" focusable="false">
+      <g className={styles.visitaSanta}>
+        <g transform="translate(54 46)">
+          {/* Abrigo: asoma a los lados de la caja. */}
+          <path d="M-30 74Q-33 39 -23 30Q0 17 23 30Q33 39 30 74Z" fill="#a92f38" />
+          {/* Brazo que saluda. */}
+          <g className={styles.brazoSanta}>
+            <path d="M20 34Q31 22 35 4" stroke="#ad303c" strokeWidth="10" strokeLinecap="round" />
+            <path d="M34.6 6L36 -1" stroke="#f1dfb8" strokeWidth="11" strokeLinecap="round" />
+            <path d="M32.5 -3.5Q31 -14.5 36.5 -18Q42.5 -19.5 44 -10.5Q47 -14 49 -11Q49.5 -6.5 44 -2.5Z" fill="#fffaf0" stroke="#dccba6" strokeWidth=".7" />
+          </g>
+          {/* Barba. */}
+          <path d="M-17 -1Q-22 15 -12 26Q-6 34 0 34Q6 34 12 26Q22 15 17 -1Z" fill="#fff1d7" />
+          <path d="M-11 18q3 5 6 0M-3 23q3 5 6 0M5 18q3 5 6 0" stroke="#dcc9a0" strokeWidth="1.1" strokeLinecap="round" />
+          {/* Cara, mejillas y ojos. */}
+          <path d="M-15 -9Q-16.5 6 -8 10H8Q16.5 6 15 -9Q0 -15 -15 -9Z" fill="#f2c9a5" />
+          <circle cx="-9.4" cy="3.4" r="3.7" fill="#e68f85" opacity=".6" />
+          <circle cx="9.4" cy="3.4" r="3.7" fill="#e68f85" opacity=".6" />
+          <g className={styles.ojosSanta}>
+            <ellipse cx="-6.5" cy="-2.6" rx="1.7" ry="2.3" fill="#2b2a33" />
+            <ellipse cx="6.5" cy="-2.6" rx="1.7" ry="2.3" fill="#2b2a33" />
+          </g>
+          <path d="M-10.5 -7.2Q-6.5 -10 -3 -7.2M3 -7.2Q6.5 -10 10.5 -7.2" stroke="#fff6e4" strokeWidth="2.4" strokeLinecap="round" />
+          {/* Boca, bigote y nariz. */}
+          <path d="M-3.4 9.6Q0 13.6 3.4 9.6Z" fill="#9a3b3b" />
+          <path d="M0 5.6Q-6 1.6 -14 6.2Q-9 12.6 0 8.6Q9 12.6 14 6.2Q6 1.6 0 5.6Z" fill="#fffaf0" stroke="#e2d3b1" strokeWidth=".6" />
+          <circle cx="0" cy="2.4" r="3.3" fill="#eaa58f" />
+          <path d="M-1.7 1q1-1.5 2.7-1.1" stroke="#fbd9c6" strokeWidth="1" strokeLinecap="round" />
+          {/* Gorro doblado con pompón. */}
+          <path d="M-15.5 -12Q-13 -35 3 -38Q21 -41 25 -16L17 -23Q9 -26 13 -12Z" fill="#bd3842" />
+          <path d="M-15.5 -11.5Q0 -18.5 15.5 -11.5" stroke="#fff1d7" strokeWidth="8.5" strokeLinecap="round" />
+          <circle cx="25" cy="-13" r="5.5" fill="#fff1d7" />
+          <path d="M-7 -24Q-2 -32.5 7 -33" stroke="#db6470" strokeWidth="2" strokeLinecap="round" />
+        </g>
+      </g>
+    </svg>
+  );
+}
+
+// Las tres cajas se apoyan en el borde de abajo. Los lazos llevan dos asas, el
+// hueco de cada una y el nudo.
+function Lazo({ x, y, t, color, sombra, nudo }: { x: number; y: number; t: number; color: string; sombra: string; nudo: string }) {
+  return (
+    <g transform={"translate(" + x + " " + y + ") scale(" + t + ")"}>
+      <path d="M-1.5 1Q-5 5 -7 9L-3.5 9.5Q-2 5 0 2ZM1.5 1Q5 5 7 9L3.5 9.5Q2 5 0 2Z" fill={sombra} />
+      <path d="M0 0C-6 -10 -15 -12 -14.5 -5.5C-14 0 -6 1 0 0ZM0 0C6 -10 15 -12 14.5 -5.5C14 0 6 1 0 0Z" fill={color} />
+      <path d="M-2.5 -2C-6 -7 -10.5 -8 -10.2 -5.2C-10 -2.4 -6 -1.4 -2.5 -2ZM2.5 -2C6 -7 10.5 -8 10.2 -5.2C10 -2.4 6 -1.4 2.5 -2Z" fill={sombra} />
+      <ellipse cx="0" cy="-1" rx="3.2" ry="2.8" fill={nudo} />
+    </g>
+  );
+}
+
+function Regalos() {
+  return (
+    <svg className={styles.regalos} viewBox="0 0 150 120" fill="none" focusable="false">
+      {/* Caja azul, al fondo: por detrás de ella se asoma Santa. */}
+      <rect x="36" y="84" width="36" height="36" fill="#2b8ca8" />
+      <path d="M42 95h.01M47 108h.01M44 115h.01M63 99h.01M66 111h.01M61 91h.01" stroke="#c6ebf2" strokeWidth="2" strokeLinecap="round" opacity=".5" />
+      <rect x="62" y="84" width="10" height="36" fill="#0f4660" opacity=".3" />
+      <rect x="51" y="84" width="6" height="36" fill="#e5bf76" />
+      <rect x="36" y="84" width="36" height="3" fill="#041420" opacity=".24" />
+      <rect x="34" y="76" width="40" height="9" rx="1.5" fill="#4aa5bd" />
+      <rect x="51" y="76" width="6" height="9" fill="#f0d08a" />
+      <path d="M36 77.7h36" stroke="#c6ebf2" strokeWidth=".8" strokeLinecap="round" opacity=".7" />
+      <Lazo x={54} y={76.6} t={1} color="#e5bf76" sombra="#b08338" nudo="#f3d894" />
+      {/* Caja roja, la pequeña. */}
+      <rect x="21" y="103" width="20" height="17" fill="#a92f38" />
+      <rect x="35" y="103" width="6" height="17" fill="#041420" opacity=".2" />
+      <rect x="29.5" y="103" width="3.4" height="17" fill="#fff1d7" />
+      <rect x="21" y="103" width="20" height="2" fill="#041420" opacity=".24" />
+      <rect x="19.8" y="98.6" width="22.4" height="5.2" rx="1" fill="#c33f49" />
+      <rect x="29.5" y="98.6" width="3.4" height="5.2" fill="#fffaf0" />
+      <Lazo x={31.2} y={99} t={0.56} color="#fff1d7" sombra="#d7c08f" nudo="#fffaf0" />
+      {/* Caja crema, delante de la azul. */}
+      <rect x="67" y="100" width="24" height="20" fill="#f1dfb8" />
+      <rect x="84" y="100" width="7" height="20" fill="#8f6126" opacity=".2" />
+      <rect x="77" y="100" width="4.2" height="20" fill="#bd3842" />
+      <rect x="67" y="100" width="24" height="2.4" fill="#5a3b12" opacity=".22" />
+      <rect x="65.6" y="94.6" width="26.8" height="6" rx="1.2" fill="#fff1d7" />
+      <rect x="77" y="94.6" width="4.2" height="6" fill="#d14b55" />
+      <Lazo x={79.1} y={95.1} t={0.7} color="#c33f49" sombra="#8e2630" nudo="#db6470" />
+    </svg>
+  );
+}
+
+// Chispas sobre los regalos cuando Santa saluda.
+const CHISPAS = [
+  { x: 23, y: 85, t: 1.2 },
+  { x: 101, y: 80, t: 1.5 },
+  { x: 122, y: 100, t: 1 },
+];
+
+function Rincon({ id, aviso, invitado }: { id: string; aviso: boolean; invitado: InvitadoPantalla | null }) {
+  return (
+    <div className={styles.rincon}>
+      <svg className={styles.rinconPino} viewBox="0 0 150 120" fill="none" focusable="false">
+        <g transform={GIRO_RINCON}>
+          {RAMA_RINCON.capas.map((capa) => (
+            <path key={capa.color} d={capa.d} stroke={capa.color} strokeWidth={capa.ancho} strokeLinecap="round" />
+          ))}
+        </g>
+        {BAYAS_RINCON.map((b, i) => <Bayas key={i} x={b.x} y={b.y} id={id} />)}
+      </svg>
+      {invitado === "santa" && <Santa />}
+      <Regalos />
+      <svg className={styles.rinconLuces} viewBox="0 0 150 120" fill="none" focusable="false">
+        {LUCES_RINCON.map((luz, i) => (
+          <Luz
+            key={i}
+            x={luz.x}
+            y={luz.y}
+            id={id}
+            clase={aviso ? styles.avisa : TITILEO[(i + 2) % TITILEO.length]}
+            espera={aviso ? (LUCES.length + i) * PASO_AVISO_MS : undefined}
+          />
+        ))}
+        {invitado === "santa" && CHISPAS.map((c, i) => (
+          <g key={i} transform={"translate(" + c.x + " " + c.y + ") scale(" + c.t + ")"}>
+            <path
+              className={styles.chispa}
+              style={{ animationDelay: i * 130 + "ms" }}
+              d="M0 -5Q0 0 5 0Q0 0 0 5Q0 0 -5 0Q0 0 0 -5Z"
+              fill="#f3dca6"
+            />
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 /**
  * `aviso` enciende las luces en ola unos segundos (la pantalla de llamados lo
- * usa cuando entra un llamado nuevo).
+ * usa cuando entra un llamado nuevo). `rincon` suma los regalos de la esquina
+ * inferior izquierda; `esferaRoja`, una tercera esfera junto a las otras dos; e
+ * `invitado`, a quien se asoma en ese momento. Los tres son de la pantalla de
+ * llamados.
  */
-export function AdornosNavidenos({ escena, aviso = false }: { escena: EscenaNavidena; aviso?: boolean }) {
+export function AdornosNavidenos({ escena, aviso = false, rincon = false, esferaRoja = false, invitado = null }: {
+  escena: EscenaNavidena;
+  aviso?: boolean;
+  rincon?: boolean;
+  esferaRoja?: boolean;
+  invitado?: InvitadoPantalla | null;
+}) {
   const id = useId();
   return (
     <div className={styles.decoracion} aria-hidden="true">
@@ -349,11 +608,13 @@ export function AdornosNavidenos({ escena, aviso = false }: { escena: EscenaNavi
       <Guirnalda id={id} aviso={aviso} />
       {/* Los visitantes entran por delante de la guirnalda y de las esferas. */}
       <div className={styles.escenario}>
-        <Esferas id={id} escena={escena} />
+        <Esferas id={id} escena={escena} invitado={invitado} roja={esferaRoja} />
         {escena === "robo" && <Grinch id={id} />}
         {escena === "devolucion" && <Grinch id={id} devuelve />}
         {escena === "regalo" && <Jack />}
+        {invitado === "reno" && <Rodolfo id={id} />}
       </div>
+      {rincon && <Rincon id={id} aviso={aviso} invitado={invitado} />}
     </div>
   );
 }

@@ -58,17 +58,29 @@ export function sortearVisitaNavidena(
 
 // ── Pantalla de llamados (TV de la sala de espera) ───────────────────────────
 // Ahí no hay sorteo por persona: el Grinch pasa una vez por tramo, se lleva la
-// esfera dorada y la devuelve a los pocos minutos. El horario sale del reloj y
-// no de un azar local: todas las pantallas de una sala lo ven a la vez, y
-// recargar una no adelanta ni repite la visita.
+// esfera dorada y la devuelve a los pocos minutos. En el rato libre del mismo
+// tramo se asoma un invitado: Santa o Rodolfo, uno cada vez. El horario sale
+// del reloj y no de un azar local: todas las pantallas de una sala lo ven a la
+// vez, y recargar una no adelanta ni repite la visita.
 
-/** Una visita por cada tramo de este largo. */
-export const TRAMO_VISITA_PANTALLA_MIN = 40;
+/** Una visita del Grinch (y una de un invitado) por cada tramo de este largo. */
+export const TRAMO_VISITA_PANTALLA_MIN = 20;
 /** Dentro del tramo, el robo cae entre estos minutos (al azar, fijo para ese tramo). */
-export const ROBO_PANTALLA_DESDE_MIN = 5;
-export const ROBO_PANTALLA_HASTA_MIN = 30;
+export const ROBO_PANTALLA_DESDE_MIN = 3;
+export const ROBO_PANTALLA_HASTA_MIN = 14;
 /** Lo que tarda el Grinch en devolver la esfera. */
 export const ESFERA_FUERA_MIN = 4;
+
+/** Los que solo se asoman en la pantalla de llamados: no se llevan ni dejan nada. */
+export type InvitadoPantalla = "santa" | "reno";
+export const DURACION_INVITADO_MS: Record<InvitadoPantalla, number> = {
+  santa: 5_200,
+  reno: 4_600,
+};
+/** Lo más cerca que un invitado pasa del robo, de la devolución o del cambio de tramo. */
+export const DISTANCIA_INVITADO_MIN = 2;
+/** Cuánto espera el invitado a que la pantalla se quede quieta; después, esa visita se pierde. */
+export const ESPERA_INVITADO_MS = 90_000;
 
 const MINUTO_MS = 60_000;
 
@@ -93,6 +105,33 @@ export function visitaDePantalla(ahoraMs: number): { robo: number; devolucion: n
 export function esferaFueraEnPantalla(ahoraMs: number): boolean {
   const { robo, devolucion } = visitaDePantalla(ahoraMs);
   return ahoraMs >= robo && ahoraMs < devolucion;
+}
+
+/**
+ * El invitado del tramo en que cae `ahoraMs`: quién se asoma y a qué hora llega.
+ * Santa y Rodolfo se turnan, un tramo cada uno. Llega en uno de los dos ratos
+ * libres del tramo (antes del robo o después de la devolución), lejos del
+ * Grinch: así nunca hay dos visitas a la vez.
+ */
+export function invitadoDePantalla(ahoraMs: number): { quien: InvitadoPantalla; llega: number } {
+  const tramoMs = TRAMO_VISITA_PANTALLA_MIN * MINUTO_MS;
+  const tramo = Math.floor(ahoraMs / tramoMs);
+  const inicio = tramo * tramoMs;
+  const lejos = DISTANCIA_INVITADO_MIN * MINUTO_MS;
+  const { robo, devolucion } = visitaDePantalla(ahoraMs);
+  const antes = Math.max(0, robo - lejos - (inicio + MINUTO_MS));
+  const despues = Math.max(0, inicio + tramoMs - lejos - (devolucion + lejos));
+  // Los tramos negativos no existen: da un azar propio, distinto del que fija el robo.
+  const punto = Math.floor(azarDeTramo(-tramo - 1) * (antes + despues));
+  return {
+    quien: tramo % 2 === 0 ? "santa" : "reno",
+    llega: punto < antes ? inicio + MINUTO_MS + punto : devolucion + lejos + (punto - antes),
+  };
+}
+
+/** Con `ahoraMs` dentro del rato en que el invitado puede entrar (su hora y la espera). */
+export function invitadoPorEntrar(ahoraMs: number, llega: number): boolean {
+  return ahoraMs >= llega && ahoraMs < llega + ESPERA_INVITADO_MS;
 }
 
 export function visitaDePrueba(busqueda: string, permitida: boolean): VisitanteNavideno | null {
