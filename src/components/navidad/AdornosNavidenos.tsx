@@ -1,15 +1,17 @@
 import { useId } from "react";
-import type { InvitadoPantalla } from "@/lib/navidad";
+import type { InvitadoNavideno } from "@/lib/navidad";
 import styles from "./AdornosNavidenos.module.css";
 
 // Los adornos de diciembre: una guirnalda de pino que abraza la esquina superior
 // derecha, un hilo de luces que se desvanece hacia la izquierda y dos esferas que
-// cuelgan de la guirnalda, más los visitantes (el Grinch y Jack). Los llevan el
-// banner de bienvenida y la tarjeta del llamado en las pantallas de Consulta Externa.
-// La pantalla de llamados lleva además unos regalos sobre una rama de pino en la
-// esquina inferior izquierda (`rincon`) y recibe a dos invitados que solo se
-// asoman (`invitado`): Santa, por detrás de los regalos, y Rodolfo, por el borde
-// derecho, debajo de las esferas.
+// cuelgan de la guirnalda (más una roja, `esferaRoja`), y los visitantes: el
+// Grinch y Jack cambian lo que cuelga; Santa, Rodolfo y el muñeco de nieve solo se
+// asoman (`invitado`). Los llevan el banner de bienvenida, el login y la tarjeta
+// del llamado en las pantallas de Consulta Externa. Con `rincon` (pantalla y
+// login) van además unos regalos sobre una rama de pino en la esquina inferior
+// izquierda, y Santa se asoma por detrás de ellos; sin regalos (banner), por el
+// borde de abajo, a la derecha. Rodolfo entra por el borde derecho, debajo de las
+// esferas, y el muñeco de nieve (solo el banner) se desliza por abajo a la derecha.
 //
 // Se dibujan encima de su contenedor (que debe ser `relative`), sin ocuparle
 // espacio. El tamaño lo decide el contenedor con dos variables CSS: --adorno-u
@@ -247,7 +249,7 @@ function Degradados({ id }: { id: string }) {
 // así se nota que falta, y de ese mismo hilo cuelga Jack su calaverita.
 // La roja (`roja`) es de la pantalla de llamados: cuelga a la izquierda de las
 // otras dos, fuera del escenario de los visitantes, y nadie la toca.
-function Esferas({ id, escena, invitado, roja }: { id: string; escena: EscenaNavidena; invitado: InvitadoPantalla | null; roja: boolean }) {
+function Esferas({ id, escena, invitado, roja }: { id: string; escena: EscenaNavidena; invitado: InvitadoNavideno | null; roja: boolean }) {
   const esferaOro = escena === "robo" ? styles.esferaRobandose
     : escena === "devolucion" ? styles.esferaVolviendo
     : escena === "regalo" ? styles.esferaReemplazandose
@@ -449,6 +451,79 @@ function Rodolfo({ id }: { id: string }) {
   );
 }
 
+// ── Muñeco de nieve (solo el banner) ─────────────────────────────────────────
+// Entra deslizándose por el borde derecho, abajo, frena levantando nieve,
+// parpadea, saluda con la rama, se levanta el sombrero y se va por donde vino.
+// Mira hacia el saludo: la nariz y el brazo que saluda van a la izquierda.
+const COPOS = [
+  { x: 37, y: 115, r: 1.7 },
+  { x: 43, y: 110, r: 1.2 },
+  { x: 32, y: 109, r: 1 },
+];
+const SONRISA = [[55.4, 48.6], [58.4, 50.6], [62, 51.3], [65.6, 50.6], [68.6, 48.6]];
+
+function MunecoDeNieve({ id }: { id: string }) {
+  const nieve = "url(#" + id + "-nieve)";
+  return (
+    <svg className={styles.muneco} viewBox="0 0 110 120" fill="none" focusable="false">
+      <defs>
+        <radialGradient id={id + "-nieve"} cx="36%" cy="30%" r="78%">
+          <stop stopColor="#ffffff" />
+          <stop offset=".6" stopColor="#e8f2f7" />
+          <stop offset="1" stopColor="#b4cfdf" />
+        </radialGradient>
+      </defs>
+      <g className={styles.visitaMuneco}>
+        {/* Brazo de atrás, hacia el borde. */}
+        <path d="M76 69L93 60M88 62.6L90.5 56.4" stroke="#6b4a2e" strokeWidth="2.2" strokeLinecap="round" />
+        {/* Tres bolas de nieve: la de abajo se hunde en el borde. */}
+        <circle cx="62" cy="104" r="22" fill={nieve} />
+        <circle cx="62" cy="71" r="16" fill={nieve} />
+        <circle cx="62" cy="65" r="1.6" fill="#26303a" />
+        <circle cx="62" cy="72" r="1.6" fill="#26303a" />
+        <circle cx="62" cy="79" r="1.6" fill="#26303a" />
+        {/* Brazo que saluda: gira desde el hombro. */}
+        <g className={styles.brazoMuneco}>
+          <path d="M48 66L31 53M36 56.8L32.5 49.6M36 56.8L28.6 57.6" stroke="#6b4a2e" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
+        <circle cx="62" cy="43" r="12.5" fill={nieve} />
+        {/* Bufanda: la punta ondea con el viaje. */}
+        <g className={styles.puntaBufanda}>
+          <path d="M66 54L70.5 72L64.5 73L61.5 55Z" fill="#a92f38" />
+          <path d="M65.2 69.8L70 69M66 72.6L70.4 71.8" stroke="#fff1d7" strokeWidth="1.1" strokeLinecap="round" />
+        </g>
+        <path d="M50 51.5Q62 58.5 74 51.5L75 56.6Q62 63.6 49 56.6Z" fill="#c33f49" />
+        <path d="M51 53.4Q62 59.6 73 53.4" stroke="#db6470" strokeWidth="1" strokeLinecap="round" />
+        {/* Ojos, nariz de zanahoria y sonrisa de carbón. */}
+        <g className={styles.ojosMuneco}>
+          <circle cx="57.5" cy="39.5" r="1.7" fill="#26303a" />
+          <circle cx="66" cy="39.5" r="1.7" fill="#26303a" />
+        </g>
+        <path d="M61.5 42.6L47 46.4L61.6 46.6Z" fill="#e98a3a" />
+        <path d="M55.5 44.2l.6 2.2M51.6 45.2l.4 1.3" stroke="#c4661f" strokeWidth=".7" strokeLinecap="round" />
+        {SONRISA.map(([x, y], i) => <circle key={i} cx={x} cy={y} r=".95" fill="#26303a" />)}
+        {/* Sombrero de copa con una ramita de acebo: se lo levanta para saludar. */}
+        <g transform="rotate(-8 62 33)">
+          <g className={styles.sombreroMuneco}>
+            <rect x="47.5" y="31" width="29" height="3.6" rx="1.8" fill="#1f2a33" />
+            <rect x="52" y="15" width="20" height="17" rx="1.4" fill="#26323d" />
+            <rect x="52" y="26.4" width="20" height="3.6" fill="#bd3842" />
+            <path d="M54.6 17v8" stroke="#3d4d5b" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M66 28.2q3.6-3.4 7-.6q-3.4 3-7 .6Z" fill="#2f7d4f" />
+            <path d="M66 28.2q-1-4.4 2.4-6.4q1 4.2-2.4 6.4Z" fill="#3c9460" />
+            <circle cx="65.6" cy="28.6" r="1.5" fill="#d94550" />
+            <circle cx="63.6" cy="27.6" r="1.3" fill="#c33f49" />
+          </g>
+        </g>
+        {/* Nieve que levanta al frenar. */}
+        {COPOS.map((c, i) => (
+          <circle key={i} className={styles.copoMuneco} style={{ animationDelay: i * 90 + "ms" }} cx={c.x} cy={c.y} r={c.r} fill="#f4fbff" />
+        ))}
+      </g>
+    </svg>
+  );
+}
+
 // ── Rincón de los regalos ────────────────────────────────────────────────────
 // Esquina inferior izquierda de la pantalla de llamados: arriba cuelga la
 // guirnalda y abajo se apoyan los regalos, sobre una rama más corta. Santa se
@@ -547,7 +622,7 @@ const CHISPAS = [
   { x: 122, y: 100, t: 1 },
 ];
 
-function Rincon({ id, aviso, invitado }: { id: string; aviso: boolean; invitado: InvitadoPantalla | null }) {
+function Rincon({ id, aviso, invitado }: { id: string; aviso: boolean; invitado: InvitadoNavideno | null }) {
   return (
     <div className={styles.rincon}>
       <svg className={styles.rinconPino} viewBox="0 0 150 120" fill="none" focusable="false">
@@ -590,15 +665,14 @@ function Rincon({ id, aviso, invitado }: { id: string; aviso: boolean; invitado:
  * `aviso` enciende las luces en ola unos segundos (la pantalla de llamados lo
  * usa cuando entra un llamado nuevo). `rincon` suma los regalos de la esquina
  * inferior izquierda; `esferaRoja`, una tercera esfera junto a las otras dos; e
- * `invitado`, a quien se asoma en ese momento. Los tres son de la pantalla de
- * llamados.
+ * `invitado`, a quien se asoma en ese momento.
  */
 export function AdornosNavidenos({ escena, aviso = false, rincon = false, esferaRoja = false, invitado = null }: {
   escena: EscenaNavidena;
   aviso?: boolean;
   rincon?: boolean;
   esferaRoja?: boolean;
-  invitado?: InvitadoPantalla | null;
+  invitado?: InvitadoNavideno | null;
 }) {
   const id = useId();
   return (
@@ -614,6 +688,13 @@ export function AdornosNavidenos({ escena, aviso = false, rincon = false, esfera
         {escena === "regalo" && <Jack />}
         {invitado === "reno" && <Rodolfo id={id} />}
       </div>
+      {/* Sin regalos, Santa se asoma por el borde de abajo, a la derecha. */}
+      {invitado === "santa" && !rincon && (
+        <div className={styles.santaSuelto}>
+          <Santa />
+        </div>
+      )}
+      {invitado === "muneco" && <MunecoDeNieve id={id} />}
       {rincon && <Rincon id={id} aviso={aviso} invitado={invitado} />}
     </div>
   );

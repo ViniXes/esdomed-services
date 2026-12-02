@@ -14,10 +14,11 @@
 }
 
 /* Solo donde hay algo a la derecha del saludo (ícono, turno, botón) el
-   contenido se corre para dejarle sitio a las esferas. */
+   contenido se corre para dejarle sitio a las tres esferas (la roja es la que
+   cuelga más adentro). */
 @media (min-width: 640px) {
   .navidad .contenido {
-    padding-right: 2.75rem;
+    padding-right: 3.75rem;
   }
 }
 
@@ -27,7 +28,7 @@
   }
 
   .navidad .contenido {
-    padding-right: 4rem;
+    padding-right: 5.25rem;
   }
 }
 

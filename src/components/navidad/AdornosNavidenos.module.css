@@ -12,6 +12,8 @@
   border-radius: inherit;
   pointer-events: none;
   user-select: none;
+  /* Para medir su alto desde adentro (cqh): Rodolfo se acomoda a un contenedor bajo. */
+  container-type: size;
 }
 
 .degradados {
@@ -70,6 +72,13 @@
   height: 100%;
 }
 
+/* Rodolfo entra debajo de las esferas. En un contenedor bajo (el banner en
+   escritorio) se sube lo justo para que la cabeza quede adentro; en la TV y en
+   el banner del celular hay sitio de sobra y no se mueve. */
+.reno {
+  top: min(0px, calc(100cqh - 152 * var(--u)));
+}
+
 .esferas {
   filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .3));
 }
@@ -94,6 +103,27 @@
 }
 
 .rinconPino {
+  filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .35));
+}
+
+/* Santa sin regalos (banner): se asoma por el borde de abajo, a la derecha; la
+   caja se sale un poco del borde para que el brazo que saluda quede adentro. */
+.santaSuelto {
+  position: absolute;
+  right: calc(-24 * var(--u));
+  bottom: 0;
+  width: calc(150 * var(--u));
+  height: calc(120 * var(--u));
+  filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .3));
+}
+
+/* Muñeco de nieve (banner): abajo a la derecha. */
+.muneco {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: calc(110 * var(--u));
+  height: calc(120 * var(--u));
   filter: drop-shadow(0 1.5px 2px rgb(4 20 32 / .35));
 }
 
@@ -555,7 +585,108 @@
   80%, 100% { transform: scale(0) rotate(30deg); opacity: 0; }
 }
 
+/* Sin regalos que lo tapen, sube desde el borde: primero el gorro y los ojos. */
+.santaSuelto .visitaSanta {
+  animation-name: asomarSanta;
+}
+
+@keyframes asomarSanta {
+  0%, 3% { transform: translateY(124px); }
+  15%, 31% { transform: translateY(56px); }
+  42%, 84% { transform: translateY(0); }
+  100% { transform: translateY(124px); }
+}
+
+/* ── Muñeco de nieve: entra deslizándose, frena levantando nieve, parpadea,
+   saluda con la rama, se levanta el sombrero y se va por donde vino ───────── */
+.visitaMuneco {
+  transform-box: view-box;
+  transform-origin: 62px 120px;
+  animation: visitaMuneco 5000ms cubic-bezier(.45, 0, .2, 1) both;
+}
+
+.brazoMuneco {
+  transform-box: view-box;
+  transform-origin: 48px 66px;
+  animation: saludarMuneco 5000ms ease-in-out both;
+}
+
+.sombreroMuneco {
+  transform-box: view-box;
+  transform-origin: 62px 33px;
+  animation: sombreroMuneco 5000ms ease-in-out both;
+}
+
+.ojosMuneco {
+  transform-box: view-box;
+  transform-origin: 62px 39.5px;
+  animation: parpadeoMuneco 5000ms linear both;
+}
+
+.puntaBufanda {
+  transform-box: view-box;
+  transform-origin: 64px 55px;
+  animation: bufandaMuneco 5000ms ease-in-out both;
+}
+
+.copoMuneco {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: copoMuneco 5000ms ease-out both;
+}
+
+@keyframes visitaMuneco {
+  0% { transform: translateX(92px) rotate(9deg); opacity: 0; }
+  4% { opacity: 1; }
+  16% { transform: translateX(-3px) rotate(-5deg); }
+  22% { transform: translateX(0) rotate(2deg); }
+  27%, 82% { transform: translateX(0) rotate(0); opacity: 1; }
+  97% { opacity: 1; }
+  100% { transform: translateX(92px) rotate(9deg); opacity: 0; }
+}
+
+@keyframes saludarMuneco {
+  0%, 34% { transform: rotate(0); }
+  40% { transform: rotate(28deg); }
+  46% { transform: rotate(-4deg); }
+  52% { transform: rotate(28deg); }
+  58% { transform: rotate(-4deg); }
+  64%, 100% { transform: rotate(0); }
+}
+
+@keyframes sombreroMuneco {
+  0%, 62% { transform: translate(0, 0) rotate(0); }
+  68%, 74% { transform: translate(-2px, -7px) rotate(-14deg); }
+  80%, 100% { transform: translate(0, 0) rotate(0); }
+}
+
+@keyframes parpadeoMuneco {
+  0%, 30%, 33%, 56%, 59%, 100% { transform: scaleY(1); }
+  31.5%, 57.5% { transform: scaleY(.1); }
+}
+
+/* La punta queda atrás mientras se desliza: a la derecha al entrar, a la izquierda al irse. */
+@keyframes bufandaMuneco {
+  0%, 12% { transform: rotate(-30deg); }
+  22% { transform: rotate(12deg); }
+  30% { transform: rotate(-6deg); }
+  38%, 82% { transform: rotate(0); }
+  90%, 100% { transform: rotate(24deg); }
+}
+
+@keyframes copoMuneco {
+  0%, 15% { transform: translateY(0) scale(0); opacity: 0; }
+  19% { transform: translateY(-2px) scale(1); opacity: 1; }
+  32%, 100% { transform: translateY(-9px) scale(.4); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .visitaMuneco,
+  .brazoMuneco,
+  .sombreroMuneco,
+  .ojosMuneco,
+  .puntaBufanda,
+  .copoMuneco,
   .asentarRoja,
   .visitaReno,
   .saludoReno,
@@ -573,6 +704,8 @@
 
   .reno,
   .santa,
+  .santaSuelto,
+  .muneco,
   .chispa {
     display: none;
   }

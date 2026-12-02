@@ -2,14 +2,26 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  anotarVisita, claveNavidad, claveVisitante, DURACION_VISITA_MS, fechaNavidena,
-  sortearVisitaNavidena, visitaAnotada, visitaDePrueba, type VisitanteNavideno,
+  claveBanner, DURACION_VISITA_MS, fechaNavidena, leerRecuerdo, recuerdoTras,
+  visitaDelBanner, visitaDePrueba, type InvitadoNavideno, type RecuerdoBanner, type VisitaBanner,
 } from "@/lib/navidad";
 import { AdornosNavidenos, type EscenaNavidena } from "@/components/navidad/AdornosNavidenos";
 import styles from "./BannerBienvenida.module.css";
 
-// Hero compartido de los inicios. En diciembre lleva los adornos navideños y, con
-// suerte, la visita del día (el Grinch o Jack); el dibujo vive en AdornosNavidenos.
+// Hero compartido de los inicios. En diciembre lleva los adornos navideños y,
+// cada vez que se abre, la visita de uno de los cinco personajes (ver
+// "Banner de bienvenida" en lib/navidad.ts); el dibujo vive en AdornosNavidenos.
+
+/** Cuánto espera el visitante desde que el banner queda a la vista. */
+const ESPERA_VISITA_MS = 1_400;
+
+/** Cómo queda la esquina mientras dura cada visita y al terminar. */
+function escenasDe(visita: VisitaBanner): [EscenaNavidena, EscenaNavidena] | null {
+  if (visita === "grinch") return ["robo", "robada"];
+  if (visita === "devolucion") return ["devolucion", "espera"];
+  if (visita === "jack") return ["regalo", "decorada"];
+  return null; // Santa, Rodolfo y el muñeco solo se asoman.
+}
 
 export function BannerBienvenida({
   usuarioId,
@@ -25,6 +37,7 @@ export function BannerBienvenida({
   const banner = useRef<HTMLDivElement>(null);
   const [navidad, setNavidad] = useState(false);
   const [escena, setEscena] = useState<EscenaNavidena>("espera");
+  const [invitado, setInvitado] = useState<InvitadoNavideno | null>(null);
 
   useEffect(() => {
     let activo = true;
@@ -32,8 +45,9 @@ export function BannerBienvenida({
     let salida: number | undefined;
     let observador: IntersectionObserver | undefined;
     let enPantalla = false;
-    let elegida: VisitanteNavideno | null = null;
+    let elegida: VisitaBanner | null = null;
     let iniciada = false;
+    let terminada = false;
     const movimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
     const prueba = visitaDePrueba(
       window.location.search,
@@ -42,83 +56,67 @@ export function BannerBienvenida({
 
     const visible = () => activo && enPantalla && document.visibilityState === "visible" && !movimiento.matches;
 
+    const terminar = (visita: VisitaBanner) => {
+      if (!activo || terminada) return;
+      terminada = true;
+      window.clearTimeout(salida);
+      setInvitado(null);
+      const escenas = escenasDe(visita);
+      if (escenas) setEscena(escenas[1]);
+    };
+
     const comenzar = () => {
-      if (!visible() || iniciada || !usuarioId || !elegida) return;
-      if (!prueba) {
-        const fecha = fechaNavidena();
-        const clave = claveNavidad(usuarioId);
-        // Volver a comprobar al comenzar evita repetirlo si otra pestaña ya lo vio.
+      if (!visible() || iniciada || !elegida) return;
+      iniciada = true;
+      const visita = elegida;
+      // Se anota al empezar: si la persona se va a media visita, la esfera que
+      // se llevó el Grinch igual queda fuera hasta su próxima visita.
+      if (!prueba && usuarioId) {
         try {
-          if (!fecha || window.localStorage.getItem(clave) === fecha) return;
-          window.localStorage.setItem(clave, fecha);
-          window.localStorage.setItem(claveVisitante(usuarioId), anotarVisita(fecha, elegida));
+          window.localStorage.setItem(claveBanner(usuarioId), JSON.stringify(recuerdoTras(visita)));
         } catch {
-          // Si el navegador bloquea el almacenamiento, conservar solo los adornos.
-          return;
+          // Sin almacenamiento la visita igual se ve; solo no se recuerda.
         }
       }
-      iniciada = true;
-      setEscena(elegida === "jack" ? "regalo" : "robo");
-      salida = window.setTimeout(() => {
-        if (activo) setEscena(elegida === "jack" ? "decorada" : "robada");
-      }, DURACION_VISITA_MS[elegida]);
+      const escenas = escenasDe(visita);
+      if (escenas) setEscena(escenas[0]);
+      else setInvitado(visita as InvitadoNavideno);
+      salida = window.setTimeout(() => terminar(visita), DURACION_VISITA_MS[visita === "devolucion" ? "grinch" : visita]);
     };
 
     const programar = () => {
       window.clearTimeout(espera);
       if (!elegida || iniciada || !visible()) return;
-      espera = window.setTimeout(() => {
-        // El candado coordina la aparición entre pestañas del mismo navegador.
-        if (!prueba && navigator.locks) {
-          void navigator.locks.request(claveNavidad(usuarioId!), comenzar).catch(() => {});
-        } else {
-          comenzar();
-        }
-      }, prueba ? 500 : 6_000 + Math.floor(Math.random() * 12_000));
+      espera = window.setTimeout(comenzar, prueba ? 500 : ESPERA_VISITA_MS);
     };
 
     const preferenciaCambiada = () => {
-      if (movimiento.matches && iniciada) {
-        window.clearTimeout(salida);
-        setEscena(elegida === "jack" ? "decorada" : "robada");
-      }
+      // Si piden quitar el movimiento a media visita, se corta y queda como iba a quedar.
+      if (movimiento.matches && iniciada && elegida) terminar(elegida);
       programar();
     };
 
-    // Diferir el arranque mantiene iguales SSR/hidratación y evita consumir
-    // el sorteo durante el montaje de comprobación de React Strict Mode.
+    // Diferir el arranque mantiene iguales SSR e hidratación, y evita que el
+    // montaje de prueba de React Strict Mode gaste la visita.
     const arranque = window.setTimeout(() => {
       const fecha = fechaNavidena();
       setNavidad(!!fecha || !!prueba);
-      let inicial: EscenaNavidena = "espera";
-      if (!prueba && fecha && usuarioId) {
-        // Lo que dejó la visita de hoy sigue ahí al volver a entrar.
+      setInvitado(null);
+      if (!fecha && !prueba) return;
+      let recuerdo: RecuerdoBanner = { anterior: null, robada: false };
+      if (!prueba && usuarioId) {
         try {
-          const previa = visitaAnotada(window.localStorage.getItem(claveVisitante(usuarioId)), fecha);
-          if (previa) inicial = previa === "jack" ? "decorada" : "robada";
+          recuerdo = leerRecuerdo(window.localStorage.getItem(claveBanner(usuarioId)));
         } catch {
-          // Sin almacenamiento, el banner muestra los adornos completos.
+          // Sin almacenamiento, cada visita es al azar y la esfera está en su sitio.
         }
       }
-      setEscena(inicial);
-      if (!usuarioId || movimiento.matches || !banner.current) return;
-      // La vista previa no lee ni modifica el sorteo ni la visita diaria.
-      elegida = prueba;
-      if (!prueba) {
-        if (!fecha) return;
-        const clave = claveNavidad(usuarioId);
-        try {
-          const ultimo = window.localStorage.getItem(clave);
-          const intento = window.sessionStorage.getItem(clave);
-          if (ultimo === fecha || intento === fecha) return;
-          elegida = sortearVisitaNavidena(fecha, ultimo, intento, Math.random());
-          // Se guarda también el sorteo fallido: navegar o recargar no da otro boleto.
-          window.sessionStorage.setItem(clave, fecha);
-        } catch {
-          return;
-        }
-      }
-      if (!elegida) return;
+      // La esfera que se llevó el Grinch sigue fuera hasta su próxima visita. Sin
+      // animaciones no hay visitas, así que se muestra en su sitio.
+      setEscena(recuerdo.robada && !movimiento.matches ? "robada" : "espera");
+      if (!banner.current || movimiento.matches || (!prueba && !usuarioId)) return;
+      // La vista previa (?grinch=1, ?santa=1…) no lee ni modifica el recuerdo.
+      elegida = prueba ?? visitaDelBanner(recuerdo, Math.random());
 
       observador = new IntersectionObserver(([entrada]) => {
         enPantalla = entrada.isIntersecting;
@@ -150,7 +148,7 @@ export function BannerBienvenida({
       <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full border-[22px] border-white/10" />
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-20 right-24 h-40 w-40 rounded-full bg-teal-300/10 blur-2xl" />
       <div className={styles.contenido}>{children}</div>
-      {navidad && <AdornosNavidenos escena={escena} />}
+      {navidad && <AdornosNavidenos escena={escena} esferaRoja invitado={invitado} />}
     </Etiqueta>
   );
 }
