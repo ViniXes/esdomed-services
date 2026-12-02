@@ -84,7 +84,7 @@ for (let i = 0; i < 2000; i++) {
   const visita = visitaDePantalla(t0);
   // Cualquier momento del tramo da la misma visita (recargar la pantalla no la mueve).
   assert.deepEqual(visitaDePantalla(t0 + TRAMO - 1), visita);
-  assert.deepEqual(visitaDePantalla(t0 + 17 * MIN), visita);
+  assert.deepEqual(visitaDePantalla(t0 + Math.floor(TRAMO / 2)), visita);
   assert.ok(visita.robo >= t0 + ROBO_PANTALLA_DESDE_MIN * MIN && visita.robo < t0 + ROBO_PANTALLA_HASTA_MIN * MIN);
   assert.equal(visita.devolucion - visita.robo, ESFERA_FUERA_MIN * MIN);
   assert.ok(visita.devolucion < t0 + TRAMO);
@@ -95,12 +95,12 @@ for (let i = 0; i < 2000; i++) {
   assert.equal(esferaFueraEnPantalla(t0), false);
   robos.push(visita.robo);
 }
-// Una visita cada 20 minutos: entre una y la siguiente pasan de 9 a 31, y no cae siempre al mismo minuto.
-assert.equal(TRAMO_VISITA_PANTALLA_MIN, 20);
+// Una visita cada 10 minutos: entre una y la siguiente pasan de 7 a 13, y no cae siempre al mismo minuto.
+assert.equal(TRAMO_VISITA_PANTALLA_MIN, 10);
 const separaciones = robos.slice(1).map((r, i) => (r - robos[i]) / MIN);
 const minimoEntre = TRAMO_VISITA_PANTALLA_MIN - (ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
 const maximoEntre = TRAMO_VISITA_PANTALLA_MIN + (ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
-assert.deepEqual([minimoEntre, maximoEntre], [9, 31]);
+assert.deepEqual([minimoEntre, maximoEntre], [7, 13]);
 assert.ok(separaciones.every((s) => s > minimoEntre && s < maximoEntre));
 const minutos = new Set(robos.map((r) => Math.floor((r % TRAMO) / MIN)));
 assert.equal(minutos.size, ROBO_PANTALLA_HASTA_MIN - ROBO_PANTALLA_DESDE_MIN);
@@ -125,7 +125,7 @@ for (let i = 0; i < 2000; i++) {
   const invitado = invitadoDePantalla(t0);
   // El mismo en cualquier momento del tramo y en cualquier equipo.
   assert.deepEqual(invitadoDePantalla(t0 + TRAMO - 1), invitado);
-  assert.deepEqual(invitadoDePantalla(t0 + 7 * MIN), invitado);
+  assert.deepEqual(invitadoDePantalla(t0 + Math.floor(TRAMO / 2)), invitado);
   cuenta[invitado.quien]++;
   // Se turnan: el tramo siguiente es del otro.
   assert.notEqual(invitadoDePantalla(t0 + TRAMO).quien, invitado.quien);
@@ -150,6 +150,6 @@ for (let i = 0; i < 2000; i++) {
 assert.deepEqual(cuenta, { santa: 1000, reno: 1000 });
 // Usa los dos ratos libres y no cae siempre al mismo minuto.
 assert.ok(antesDelRobo.si > 300 && antesDelRobo.no > 300);
-assert.ok(llegadas.size >= 12);
+assert.ok(llegadas.size >= 6);
 
-console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita, vistas previas y horario de la pantalla (Grinch cada 20 min, Santa y Rodolfo por turnos) correctos.");
+console.log("Navidad: temporada, reparto 4 % / 4 %, limite compartido, recuerdo de la visita, vistas previas y horario de la pantalla (Grinch cada 10 min, Santa y Rodolfo por turnos) correctos.");
