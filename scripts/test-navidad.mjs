@@ -69,9 +69,11 @@ assert.equal(visitaAnotada(hoy + "|otro", hoy), null);
 assert.equal(visitaAnotada(anotarVisita(hoy, "jack"), null), null);
 
 // Pantalla de llamados: tras cada llamado entra uno de los tres, al azar.
-const { visitaTrasLlamado, quienEsLaVisita, CALMA_TRAS_LLAMADO_MS, ESFERA_FUERA_MS } = modulo.exports;
+const { visitaTrasLlamado, quienEsLaVisita, CALMA_TRAS_LLAMADO_MS, REPOSO_ENTRE_VISITAS_MS } = modulo.exports;
 assert.equal(CALMA_TRAS_LLAMADO_MS, 10_000);
-assert.ok(ESFERA_FUERA_MS >= 60_000);
+// Sin llamados, uno cada 30 s; nunca antes de la calma que sigue a un llamado.
+assert.equal(REPOSO_ENTRE_VISITAS_MS, 30_000);
+assert.ok(REPOSO_ENTRE_VISITAS_MS > CALMA_TRAS_LLAMADO_MS);
 // El mismo llamado da el mismo visitante en cualquier pantalla.
 assert.equal(visitaTrasLlamado("cita-1#123", null, false), visitaTrasLlamado("cita-1#123", null, false));
 // Con la esfera fuera, el Grinch siempre vuelve a colgarla.

@@ -26,7 +26,7 @@ import {
   CALMA_TRAS_LLAMADO_MS,
   DURACION_INVITADO_MS,
   DURACION_VISITA_MS,
-  ESFERA_FUERA_MS,
+  REPOSO_ENTRE_VISITAS_MS,
   fechaNavidena,
   visitaTrasLlamado,
   type InvitadoPantalla,
@@ -178,14 +178,13 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   const destelloT = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Visitas navideñas: la escena al día (para leerla fuera del render), el
   // temporizador de la visita en curso, cuándo fue lo último que pasó con los
-  // llamados, el llamado que todavía debe su visita, la visita anterior y desde
-  // cuándo falta la esfera dorada.
+  // llamados, el llamado que todavía debe su visita, la visita anterior y cuándo empezó.
   const escenaRef = useRef<EscenaNavidena>("espera");
   const visitaT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const movimiento = useRef(0);
   const visitaPendiente = useRef<string | null>(null);
   const ultimaVisita = useRef<VisitaPantalla | null>(null);
-  const robadaDesde = useRef(0);
+  const ultimaVisitaEn = useRef(0);
 
   useEffect(() => {
     hablar.current = voz && sonidoListo;
@@ -247,7 +246,8 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   // Después de cada llamado, con la pantalla quieta 10 s (sin turno ni cola),
   // entra uno de los tres al azar: el Grinch, que se lleva la esfera dorada y en
   // su siguiente visita la devuelve, Santa o Rodolfo (pedido del usuario,
-  // 2026-12-02: con el horario por reloj nadie alcanzaba a ver ninguno). Un
+  // 2026-12-02: con el horario por reloj nadie alcanzaba a ver ninguno); sin
+  // llamados, uno cada 30 s desde la visita anterior o el último llamado. Un
   // llamado nuevo corta la visita al instante. Hay una sola visita a la vez
   // (visitaT). El azar sale del id del llamado (visitaTrasLlamado), así las
   // pantallas de una sala eligen al mismo visitante.
@@ -292,6 +292,8 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   useEffect(() => {
     if (!navidad) return;
     const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
+    // El primer visitante de reposo llega a los 30 s de abrir la pantalla, no al instante.
+    ultimaVisitaEn.current = Date.now();
     const revisar = () => {
       // Hay una visita en curso, o sin animaciones los visitantes no se ven.
       if (visitaT.current || sinMovimiento.matches) return;
@@ -303,13 +305,13 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
       if (visitaPendiente.current) {
         visita = visitaTrasLlamado(visitaPendiente.current, ultimaVisita.current, fuera);
         visitaPendiente.current = null;
-      } else if (fuera && ahora - robadaDesde.current >= ESFERA_FUERA_MS) {
-        // Sin más llamados, la esfera no se queda fuera todo el día.
-        visita = "devolucion";
+      } else if (ahora - Math.max(movimiento.current, ultimaVisitaEn.current) >= REPOSO_ENTRE_VISITAS_MS) {
+        // Sin llamados: otro visitante (con la esfera fuera, el Grinch que la devuelve).
+        visita = visitaTrasLlamado("reposo#" + ahora, ultimaVisita.current, fuera);
       }
       if (!visita) return;
       ultimaVisita.current = visita;
-      if (visita === "robo") robadaDesde.current = ahora;
+      ultimaVisitaEn.current = ahora;
       if (visita === "robo" || visita === "devolucion") visitar(visita);
       else asomar(visita);
     };
