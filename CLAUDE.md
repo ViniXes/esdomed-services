@@ -360,6 +360,41 @@ Dos trabajadoras sociales (una de Cardiología con Tórax y Cardiovascular, otra
 - **Colores.** El verde del pino, el dorado, el rojo del gorro y los personajes son una excepción deliberada al design system, concentrada en estos componentes; no reutilizarlos fuera.
 - Lógica pura en `src/lib/navidad.ts`; prueba: `node scripts/test-navidad.mjs`.
 
+### Solicitudes SIS — el globo escucha un resumen, no sondea
+
+Las solicitudes SIS (`solicitudes_usuarios_sis` y `solicitudes_reposicion_llave_sis`) traen datos personales y solo se leen por API, así que su globo del menú no puede escuchar la colección como los demás. Hasta el 2026-12-03 el menú sondeaba `GET /api/solicitudes-usuarios-sis?resumen=pendientes` cada 2 minutos y en cada foco, por cada pestaña de admin, asistente y DIMES, y cada sondeo releía todas las pendientes: 40–50 mil lecturas al día, la cuarta parte del consumo (medido con Cloud Monitoring y los registros de Vercel).
+
+Ahora el servidor publica solo los conteos en `configuracion/solicitudes_sis` (`usuarios`, `reposiciones`, `contadoEn`, `llegoUsuarioEn`, `llegoReposicionEn`, `actualizadoEn`) y `NotificacionesContext` escucha ese documento: una lectura por cambio. La API de resumen se llama solo cuando entra una solicitud, para saber a quién anunciar (y la primera vez, para que el servidor publique el resumen); devuelve el conteo por agregación y las últimas 5 de cada tipo, no todas las pendientes. DIMES no cuenta las reposiciones ni recibe su aviso. Lo que ya estaba pendiente al abrir el panel solo muestra el número, sin aviso.
+
+Reglas para código nuevo:
+- Toda ruta que cree una solicitud SIS o cambie su estado llama a `publicarResumenSis()` (`src/lib/solicitudesSisResumenServidor.ts`) después de escribir. Al crear se le pasa el tipo (`"usuario"` o `"reposicion_llave"`): esa hora de llegada es lo que dispara el aviso. Un estado cambiado por fuera de la API (script, consola) deja el globo desfasado hasta que alguien abre la bandeja, que lo corrige (`comprobarResumenSis()`).
+- Dos cambios casi simultáneos cuentan cada uno por su lado y pueden escribir en desorden: el resumen guarda de cuándo es su conteo (`contadoEn`) y un conteo más viejo nunca pisa a uno más nuevo (`decidirEscrituraResumen()`). La escritura es condicionada (`lastUpdateTime`) y **sin transacción**: dos transacciones a la vez sobre ese documento se bloquean entre sí (medido con el emulador: respuestas de más de 10 s).
+- `configuracion` es de lectura pública: en el resumen van conteos y horas, nunca nombres.
+- No volver a poner en `NotificacionesContext` un `setInterval` que consulte una API: corre en cada pestaña abierta, también en las ocultas. Para el contador de otra colección sin reglas, el mismo patrón: resumen publicado por el servidor + listener.
+- Lógica pura en `src/lib/solicitudesSisResumen.ts`; prueba: `node scripts/test-contador-sis.mjs`.
+
+### Usuarios SIS deshabilitados (bajas del SIS)
+
+`/dashboard/usuarios-sis-deshabilitados` (pedido del usuario, 2026-12-03): la tabla de los usuarios del SIS que ESDOMED dio de baja. La **consultan** admin, `asistente_esdomed` y DIMES (`consultaSis()`); la **reportan y anulan** solo admin y asistente (`gestionaSis()`, decisión del usuario): DIMES no tiene botones ni columna de acciones, y la API le responde 403 al escribir. Quién entra a lo del SIS lo decide `src/lib/accesoSis.ts`, que usan el menú, las pantallas y las rutas de API.
+
+- **Reportar.** Asistente de 4 pasos en `/reportar` (`ReportarBajaSis.tsx`): empleado (nombre completo) → tipo de usuario (los mismos `CARGOS_USUARIO_SIS` de las solicitudes) → fechas de baja → confirmar. "Siguiente" no se deshabilita: dice qué falta. Si la persona ya tiene bajas reportadas, se avisa antes de guardar. La tabla muestra **quién la reportó** y cuándo (hora del servidor); esa es la tabla que ve DIMES.
+- **Dos fechas por baja** (pedido del usuario, 2026-12-03), las dos obligatorias: **según RRHH** (`fechaBajaRrhh`: desde cuándo la persona ya no está; puede ser futura, hasta un año, porque RRHH la anuncia con anticipación) y **del SIS** (`fechaBaja`: el día que se deshabilitó el usuario; nunca futura). No se exige orden entre ellas. Ninguna anterior a 2020. Un registro sin la de RRHH se muestra con "—".
+- **Repetida** = misma persona (nombre sin tildes ni mayúsculas) + misma fecha de baja del SIS + vigente. Se comprueba dentro de la transacción (`crearBajaSis()`) y responde 409. La tabla va por fecha de baja del SIS, la más reciente arriba.
+- **Anular, nunca borrar** (decisión del usuario). Una baja reportada por error se anula con motivo obligatorio (10 a 300 caracteres): queda en la tabla tachada, con quién la anuló, cuándo y por qué. Una anulada no se reactiva: se reporta de nuevo. No hay `DELETE`.
+- **Datos.** `usuarios_sis_deshabilitados/{auto}`, sin reglas a propósito: todo pasa por `GET`/`POST /api/usuarios-sis-deshabilitados` y `PATCH …/{id}` (`{ anular: true, motivo }`) con Admin SDK. La validación es la misma en pantalla y en la API (`validarBaja()`; el error trae el `paso` al que hay que volver). La lista trae hasta `MAX_BAJAS_SIS` (500) y se filtra en el navegador (texto, tipo), con Excel de lo filtrado.
+- Lógica pura en `src/lib/usuariosSisDeshabilitados.ts`; servidor en `usuariosSisDeshabilitadosServidor.ts`; prueba: `node scripts/test-bajas-sis.mjs` (también cubre la bandeja y el menú).
+
+### Pantallas del SIS y portal de DIMES
+
+Solicitudes SIS, sus reposiciones de firma, Usuarios SIS deshabilitados y el Inicio de DIMES comparten `src/components/sis/` (rehecho el 2026-12-03 para seguir el design system). En el menú de ESDOMED/admin van en el grupo **SIS**.
+
+- **Primitivos en `ui.tsx`** (`Hero`, `Pasos`, `Segmentos`, `Chip`, `Pastilla`, `Aviso`, `Vacio`, `Ficha`, `Dialogo`, botones): una pantalla nueva del SIS se arma con ellos, no con clases sueltas. Cada variante de botón trae **sus colores completos** (`botonTexto`, `botonTextoAnula`, `botonTextoPeligro`): no agregar otra clase de color encima de una variante, porque en Tailwind gana la que sale después en el CSS, no la última escrita.
+- **Llamadas en `api.ts`** (`useSis`, `useDatosSis`): las colecciones del SIS no tienen reglas, así que ninguna pantalla lee Firestore directo.
+- **Bandeja** (`SolicitudesSis.tsx`): un solo lugar con dos vistas (solicitudes de usuario y reposiciones de firma), filtro por estado con conteos y la ficha de cada solicitud en un diálogo (`Ficha`) para dar seguimiento. DIMES la ve en solo consulta. Lógica pura en `src/lib/solicitudesSisBandeja.ts`.
+- **Tabla que se apila sola.** La de bajas usa una consulta de contenedor (`@container` + `@5xl:`), no de pantalla: con el menú abierto o en celular pasa a lista apilada sin desbordar a lo ancho. La nota de anulación va en su propia fila para no mover las columnas.
+- **DIMES** (`medico_licenciado_dimes`) tiene portal propio dentro de `/dashboard`: Inicio, Solicitudes SIS y Usuarios SIS deshabilitados (`MENU_DIMES` en `navEsdomed.ts`). Su Inicio (`InicioDimes.tsx`) usa `BannerBienvenida`: solicitudes pendientes (el contador que el menú ya escucha, sin lecturas extra), usuarios deshabilitados y lo último de cada lista, de una sola llamada a `GET /api/sis/inicio` (un conteo por agregación y dos listas de 5).
+- **DIMES no abre nada más.** `rutaPermitidaDimes()` sale del mismo menú; el layout del dashboard devuelve cualquier otra ruta a su Inicio y, mientras redirige, **no monta la página** (`vetadaParaDimes`): la página ajena no llega a leer nada. Una entrada nueva para DIMES se agrega a `MENU_DIMES` y queda permitida sola.
+
 ### Navegación (menú lateral) — registro declarativo
 
 Los menús de médico, comité de lesiones, Psicología, Trabajo Social y el dashboard de ESDOMED/admin (más DIMES y el jefe UCI que entra ahí) se declaran en `src/lib/navRegistro.ts` (tipos `EntradaNav`/`SeccionNav`, `construirMenu`, `rutaVetada`); cada portal tiene su archivo (`navMedico`, `navPsicologia`, `navTrabajoSocial`, `navEsdomed`) y las vistas del comité se definen UNA vez en `navComiteLesiones` (las reusan los tres). Reglas para código nuevo:

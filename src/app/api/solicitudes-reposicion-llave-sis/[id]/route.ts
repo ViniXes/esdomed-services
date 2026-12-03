@@ -2,8 +2,10 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import type { EstadoSolicitudLlaveSis } from "@/types";
+import { COLECCION_REPOSICIONES_SIS, cambiaPendientes } from "@/lib/solicitudesSisResumen";
+import { publicarResumenSis } from "@/lib/solicitudesSisResumenServidor";
 
-const SOLICITUDES = "solicitudes_reposicion_llave_sis";
+const SOLICITUDES = COLECCION_REPOSICIONES_SIS;
 const estados = new Set<EstadoSolicitudLlaveSis>(["pendiente", "en_proceso", "llave_generada", "entregada", "rechazada"]);
 
 async function administrador(req: NextRequest) {
@@ -53,5 +55,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     update.llaveSisEntregadaEn = FieldValue.serverTimestamp();
   }
   await ref.update(update);
+  // El globo del menú escucha el resumen: se recuenta si dejó de estar pendiente (o volvió a estarlo).
+  if (cambiaPendientes(data?.estado, estado)) await publicarResumenSis();
   return NextResponse.json({ ok: true });
 }

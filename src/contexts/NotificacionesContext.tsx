@@ -10,12 +10,24 @@ import {
   type ReactNode,
 } from "react";
 import {
-  collection, onSnapshot, query, where, orderBy, limit,
+  collection, doc, onSnapshot, query, where, orderBy, limit,
 } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { apoyaComiteLesiones } from "@/lib/accesoComiteLesiones";
 import { getLecturaConfirmada } from "@/lib/fallecidos";
+import {
+  DOC_RESUMEN_SIS,
+  avisoDeSolicitudSis,
+  conteoDelResumen,
+  hayLlegadaNueva,
+  llegadasDelResumen,
+  pendientesParaRol,
+  solicitudesPorAvisar,
+  veReposicionesSis,
+  type LlegadasSis,
+  type SolicitudSisResumen,
+} from "@/lib/solicitudesSisResumen";
 import type { NotificacionFallecido } from "@/types";
 
 export type TipoNotif =
@@ -46,6 +58,8 @@ export interface Pendientes {
   reposiciones: number;
   // Solicitudes de creación de usuario SIS todavía sin gestionar.
   solicitudesSis: number;
+  // De esas, las reposiciones de firma médica (ya van en `solicitudesSis`: no suman al total).
+  reposicionesSis: number;
   // Solicitudes administrativas pendientes.
   cuidadosCriticosEliminacion: number;
   simmowReportes: number;
@@ -59,13 +73,10 @@ interface NotificacionesContextType {
 }
 
 const Ctx = createContext<NotificacionesContextType>({
-  pendientes: { fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0, total: 0 },
+  pendientes: { fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, reposicionesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0, total: 0 },
   toasts: [],
   dismissToast: () => {},
 });
-
-// Refresco de las solicitudes SIS (van por API, no hay listener posible).
-const POLL_MS = 120_000; // 2 min
 
 type Doc = Record<string, unknown>;
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -74,7 +85,7 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
   const { profile, user } = useAuth();
 
   const [counts, setCounts] = useState<Omit<Pendientes, "total">>({
-    fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0,
+    fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, reposicionesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0,
   });
   const [toasts, setToasts] = useState<NotifToast[]>([]);
 
@@ -324,63 +335,78 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
   }, [esMedico, psUid, addToast, setCount]);
 
   // ── Administración / DIMES: solicitudes SIS pendientes ──
-  // Esta colección se consulta por API autenticada, igual que su bandeja,
-  // para no exponer datos personales en las reglas de Firestore del cliente.
-  // Mantiene el contador del menú y usa los mismos avisos temporales del resto
-  // de módulos. La carga inicial solo muestra el contador, sin repetir avisos.
-  const knownSolicitudesSis = useRef<Set<string> | null>(null);
+  // Las solicitudes traen datos personales y no se abren al navegador, así que
+  // el globo escucha un documento con solo los conteos, que el servidor publica
+  // cuando entra o cambia de estado una solicitud (`solicitudesSisResumen.ts`).
+  // Antes se sondeaba la API cada 2 minutos por pestaña y cada sondeo releía
+  // todas las pendientes: 40–50 mil lecturas al día. La API ya solo se llama
+  // cuando entra una solicitud, para saber a quién anunciar. Lo que ya estaba
+  // al abrir el panel muestra el número, sin avisos.
   useEffect(() => {
     if (!puedeVerSolicitudesSis || !user) return;
+    const veReposiciones = veReposicionesSis(profile?.role);
     let activo = true;
-    knownSolicitudesSis.current = null;
+    let llegadas: LlegadasSis | null = null;
+    let sembrado = false;
+    const avisadas = new Set<string>();
 
-    type ResumenSis = {
-      pendientes: number;
-      solicitudes: { id: string; nombre: string; servicio: string; tipo?: "usuario" | "reposicion_llave" }[];
-    };
-
-    const refrescar = async () => {
+    const pedirResumen = async (): Promise<{ pendientes?: number; solicitudes?: SolicitudSisResumen[] } | null> => {
       try {
         const token = await user.getIdToken();
-        const res = await fetch("/api/solicitudes-usuarios-sis?resumen=pendientes", {
+        const res = await fetch("/api/solicitudes-usuarios-sis?resumen=pendientes&fresco=1", {
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (!res.ok) return;
-        const data = await res.json() as ResumenSis;
-        if (!activo) return;
-
-        const ids = new Set(data.solicitudes.map((solicitud) => solicitud.id));
-        if (knownSolicitudesSis.current === null) {
-          knownSolicitudesSis.current = ids;
-        } else {
-          data.solicitudes.forEach((solicitud) => {
-            if (!knownSolicitudesSis.current!.has(solicitud.id)) {
-              const esReposicion = solicitud.tipo === "reposicion_llave";
-              addToast({
-                tipo: "solicitud_usuario_sis",
-                titulo: esReposicion ? "Nueva reposición de firma médica" : "Nueva solicitud de usuario SIS",
-                mensaje: `${solicitud.nombre} · ${solicitud.servicio || "Servicio sin indicar"}`,
-              });
-            }
-          });
-          knownSolicitudesSis.current = ids;
-        }
-        setCount("solicitudesSis", Number(data.pendientes) || 0);
+        return res.ok ? await res.json() : null;
       } catch {
         // El contador no debe interrumpir el resto del panel si hay un fallo temporal.
+        return null;
       }
     };
 
-    void refrescar();
-    const onFocus = () => { void refrescar(); };
-    window.addEventListener("focus", onFocus);
-    const iv = window.setInterval(() => { void refrescar(); }, POLL_MS);
-    return () => {
-      activo = false;
-      window.removeEventListener("focus", onFocus);
-      window.clearInterval(iv);
-    };
-  }, [puedeVerSolicitudesSis, user, addToast, setCount]);
+    const dejarDeEscuchar = onSnapshot(
+      doc(db, DOC_RESUMEN_SIS.coleccion, DOC_RESUMEN_SIS.id),
+      // Con la copia local, el primer dato puede ser de la sesión anterior: el
+      // punto de partida de los avisos se toma del servidor, y para saber cuándo
+      // respondió hace falta recibir también los cambios de metadatos.
+      { includeMetadataChanges: true },
+      (snap) => {
+        const delServidor = !snap.metadata.fromCache;
+        if (!snap.exists()) {
+          // Primer uso: el resumen aún no existe. La API lo publica al pedírselo
+          // y este mismo listener lo recibe; mientras, vale el número que devuelve.
+          if (!delServidor || sembrado) return;
+          sembrado = true;
+          void pedirResumen().then((data) => {
+            if (activo && data && llegadas === null) setCount("solicitudesSis", Number(data.pendientes) || 0);
+          });
+          return;
+        }
+        const datos = snap.data();
+        const conteo = conteoDelResumen(datos);
+        setCount("solicitudesSis", pendientesParaRol(conteo, veReposiciones));
+        // Para la pestaña de reposiciones de la bandeja; DIMES no las ve.
+        setCount("reposicionesSis", veReposiciones ? conteo.reposiciones : 0);
+
+        const ahora = llegadasDelResumen(datos, veReposiciones);
+        if (llegadas === null) {
+          if (delServidor) llegadas = ahora;
+          return;
+        }
+        if (!hayLlegadaNueva(llegadas, ahora)) return;
+        const desde = llegadas;
+        llegadas = ahora;
+        void pedirResumen().then((data) => {
+          if (!activo || !data) return;
+          for (const solicitud of solicitudesPorAvisar(data.solicitudes ?? [], desde, avisadas)) {
+            avisadas.add(solicitud.id);
+            addToast({ tipo: "solicitud_usuario_sis", ...avisoDeSolicitudSis(solicitud) });
+          }
+        });
+      },
+      () => { /* el contador no es crítico */ },
+    );
+    return () => { activo = false; dejarDeEscuchar(); };
+  }, [puedeVerSolicitudesSis, user, profile?.role, addToast, setCount]);
 
   // ── Admin: solicitudes de eliminación de fichas UCI/UCIN ──
   const knownEliminacionesCriticas = useRef<Set<string> | null>(null);

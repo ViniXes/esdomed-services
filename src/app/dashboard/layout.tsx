@@ -8,7 +8,8 @@ import { Sidebar } from "@/components/Sidebar";
 import { ToastContainer } from "@/components/ui/ToastContainer";
 import { esJefeCuidadosCriticos } from "@/lib/accesoCuidadosCriticos";
 import { TIPO_MEDICO_CRITICO_LABEL } from "@/lib/cuidadosCriticos";
-import { navItemsEsdomed } from "@/lib/navEsdomed";
+import { esDimes } from "@/lib/accesoSis";
+import { navItemsEsdomed, rutaPermitidaDimes } from "@/lib/navEsdomed";
 import { navItemsTrabajoSocial } from "@/lib/navTrabajoSocial";
 import { ClipboardCheck } from "lucide-react";
 import { EvaluacionEnLineaProvider, useEvaluacionEnLinea } from "@/contexts/EvaluacionEnLineaContext";
@@ -23,12 +24,13 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const esJefeMedicinaCritica = esJefeCuidadosCriticos(profile);
+  // DIMES solo abre lo de su menú (Inicio, Solicitudes SIS y Usuarios SIS
+  // deshabilitados): aun escribiendo otra URL del dashboard, vuelve a su Inicio.
+  const vetadaParaDimes = esDimes(profile?.role) && !rutaPermitidaDimes(pathname);
 
   useEffect(() => {
-    // DIMES no tiene rutas alternativas: aun escribiendo otra URL del dashboard,
-    // se le devuelve a su bandeja SIS de solo lectura.
-    if (!loading && profile?.role === "medico_licenciado_dimes" && pathname !== "/dashboard/solicitudes-usuarios-sis") {
-      router.replace("/dashboard/solicitudes-usuarios-sis");
+    if (!loading && vetadaParaDimes) {
+      router.replace("/dashboard");
       return;
     }
     if (
@@ -50,7 +52,7 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
     ) {
       router.replace("/login");
     }
-  }, [esJefeMedicinaCritica, loading, pathname, profile, router]);
+  }, [esJefeMedicinaCritica, loading, profile, router, vetadaParaDimes]);
 
   const roleLabel =
     esJefeMedicinaCritica && profile?.tipoMedico
@@ -100,7 +102,8 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
         allowDesktopPanelCollapse={esAdmin}
       />
       <main className="flex-1 overflow-y-auto pt-mobile-bar md:pt-0 bg-slate-50 dark:bg-[var(--color-institutional-dark)]">
-        {loading || !profile ? (
+        {/* Una ruta vetada no llega a montarse mientras se redirige: la página ajena no lee ni se asoma. */}
+        {loading || !profile || vetadaParaDimes ? (
           <div className="flex items-center justify-center h-full">
             <div className="w-7 h-7 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
           </div>
