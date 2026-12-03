@@ -12,7 +12,10 @@
 // hospital en dos barras. Lo demás se guarda con el nombre de SIMMOW tal cual.
 //
 // DoctorSV va siempre primero (pedido de emergencia): no es hospital ni unidad
-// de salud, pero refiere pacientes a diario.
+// de salud, pero refiere pacientes a diario. Le sigue la Consulta Externa del
+// propio hospital (pedido del usuario, 2026-12-03): pacientes que la consulta
+// manda a emergencia. Es lo único del HES que se ofrece; su fila de SIMMOW sigue
+// fuera.
 //
 // Sin imports de valor: scripts/test-establecimientos-censo.mjs lo transpila suelto.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -20,7 +23,7 @@
 import type { ClasificacionSisReferido } from "@/types";
 import type { EstablecimientoSimmow } from "@/lib/simmow/establecimientos";
 
-export type GrupoEstablecimiento = "telemedicina" | "minsal" | "isss" | "otros";
+export type GrupoEstablecimiento = "telemedicina" | "hes" | "minsal" | "isss" | "otros";
 
 export interface EstablecimientoCenso {
   nombre: string;            // lo que se guarda en el censo
@@ -38,11 +41,13 @@ export function detalleEstablecimiento(e: EstablecimientoCenso): string | undefi
 }
 
 export const DOCTOR_SV = "DoctorSV";
+export const CONSULTA_EXTERNA_HES = "Consulta Externa (Hospital El Salvador)";
 export const HN_SAN_RAFAEL = "HN San Rafael";
 export const OTRO_ESTABLECIMIENTO = "Otro";
 
 export const GRUPOS_ESTABLECIMIENTO: { grupo: GrupoEstablecimiento; titulo: string }[] = [
   { grupo: "telemedicina", titulo: "Telemedicina" },
+  { grupo: "hes", titulo: "Este hospital" },
   { grupo: "minsal", titulo: "Hospitales nacionales" },
   { grupo: "isss", titulo: "ISSS" },
   { grupo: "otros", titulo: "Otros" },
@@ -52,6 +57,9 @@ export const GRUPOS_ESTABLECIMIENTO: { grupo: GrupoEstablecimiento; titulo: stri
 // "Centro de salud al que refiere" los ofrecía como sugerencia de texto libre.
 export const ESTABLECIMIENTOS_FRECUENTES: readonly EstablecimientoCenso[] = [
   { nombre: DOCTOR_SV, grupo: "telemedicina", simmow: "2658", alias: ["Telemedicina Doctorsv", "Doctor SV"] },
+
+  // Sin código SIMMOW a propósito: la fila del HES (2317) es el hospital entero.
+  { nombre: CONSULTA_EXTERNA_HES, grupo: "hes", alias: ["Consulta Externa HES", "Consulta Externa HNES"], nota: "Pacientes que vienen de la consulta externa del HNES" },
 
   { nombre: HN_SAN_RAFAEL, grupo: "minsal", simmow: "163", alias: ["Hospital Nacional Santa Tecla LL \"San Rafael\"", "Hospital Nacional San Rafael – Santa Tecla"] },
   { nombre: "HN Zacamil", grupo: "minsal", simmow: "589", alias: ["Hospital Nacional Mejicanos SS (Zacamil) \"Dr. Juan José Fernández\"", "Hospital Nacional Zacamil Dr. Juan José Fernández"] },
@@ -104,7 +112,8 @@ export const ESTABLECIMIENTOS_FRECUENTES: readonly EstablecimientoCenso[] = [
   { nombre: OTRO_ESTABLECIMIENTO, grupo: "otros", alias: [], nota: "No está en el catálogo" },
 ];
 
-// El propio Hospital Nacional El Salvador: nadie llega referido de aquí ni se refiere aquí.
+// El propio Hospital Nacional El Salvador: de aquí solo se llega desde la
+// consulta externa, que tiene su frecuente (CONSULTA_EXTERNA_HES).
 const EXCLUIDOS_SIMMOW = new Set(["2317"]);
 
 const CODIGOS_FRECUENTES = new Set(

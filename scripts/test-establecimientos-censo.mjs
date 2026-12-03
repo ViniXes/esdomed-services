@@ -43,6 +43,14 @@ assert.equal(ESTABLECIMIENTOS_FRECUENTES[0].nombre, "DoctorSV");
 assert.equal(nombreEstablecimiento("Doctor SV"), "DoctorSV");
 assert.equal(nombreEstablecimiento("TELEMEDICINA DOCTORSV"), "DoctorSV");
 
+// La Consulta Externa del HES va justo después y se encuentra al buscar.
+const CE = "Consulta Externa (Hospital El Salvador)";
+assert.equal(ESTABLECIMIENTOS_FRECUENTES[1].nombre, CE);
+assert.equal(nombreEstablecimiento("consulta externa hnes"), CE);
+assert.ok(buscarEstablecimientosCenso("consulta externa", catalogo).frecuentes.some((e) => e.nombre === CE));
+assert.ok(buscarEstablecimientosCenso("el salvador", catalogo).frecuentes.some((e) => e.nombre === CE));
+assert.equal(clasificacionSis(CE, false), "OTROS HOSP SIN REF SIS");
+
 // Los valores que ya están guardados en los censos (2026-11-14).
 assert.equal(nombreEstablecimiento("HOSPITAL NACIONAL SAN RAFAEL – SANTA TECLA"), "HN San Rafael");
 assert.equal(nombreEstablecimiento("HOSPITAL NACIONAL NEUMOLÓGICO Y DE MEDICINA FAMILIAR DR. JOSÉ ANTONIO SALDAÑA"), "HN Saldaña");
