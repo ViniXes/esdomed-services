@@ -1,8 +1,10 @@
 import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
+import { COLECCION_REPOSICIONES_SIS } from "@/lib/solicitudesSisResumen";
+import { publicarResumenSis } from "@/lib/solicitudesSisResumenServidor";
 
-const SOLICITUDES = "solicitudes_reposicion_llave_sis";
+const SOLICITUDES = COLECCION_REPOSICIONES_SIS;
 
 type Sesion = { uid: string; role: string; nombre: string; jvpm: string; servicios: string[] };
 
@@ -45,6 +47,8 @@ export async function POST(req: NextRequest) {
     creadoEn: FieldValue.serverTimestamp(),
     actualizadoEn: FieldValue.serverTimestamp(),
   });
+  // El globo del menú escucha el resumen: avisa que entró una reposición.
+  await publicarResumenSis("reposicion_llave");
   return NextResponse.json({ ok: true });
 }
 
@@ -94,6 +98,7 @@ export async function GET(req: NextRequest) {
       llaveSisArchivoSubidoEn: fechaIso(datos.llaveSisArchivoSubidoEn),
       creadoEn: fechaIso(data.creadoEn),
       actualizadoEn: fechaIso(data.actualizadoEn),
+      estadoActualizadoEn: fechaIso(data.estadoActualizadoEn),
       llaveGeneradaEn: fechaIso(data.llaveGeneradaEn),
       llaveSisEntregadaEn: fechaIso(data.llaveSisEntregadaEn),
     };

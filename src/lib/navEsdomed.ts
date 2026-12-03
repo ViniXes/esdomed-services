@@ -4,7 +4,7 @@ import {
   DoorOpen, FileClock, FileCode2, FileInput, FileSearch, FileText, FingerprintPattern, FolderOpen, HandHeart, HeartPulse,
   History, LayoutDashboard, LayoutGrid, ListChecks, LogIn, NotebookPen, Phone, PhoneCall, Printer, Radar,
   SearchCheck, Send, Settings, ShieldAlert, ShieldCheck, Siren, Stethoscope, Syringe, Table2, TrendingUp,
-  UserCheck, UserPlus, Users, UserSearch, UsersRound,
+  UserCheck, UserCog, UserPlus, Users, UserSearch, UsersRound, UserX,
 } from "lucide-react";
 import type { NavItem } from "@/components/Sidebar";
 import type { Pendientes } from "@/contexts/NotificacionesContext";
@@ -13,6 +13,7 @@ import { construirMenu, type SeccionNav } from "@/lib/navRegistro";
 import { esJefeCuidadosCriticos, puedeVerModuloCuidadosCriticos } from "@/lib/accesoCuidadosCriticos";
 import { esPersonalPlan } from "@/lib/esdomed/plan";
 import { entraConsultaExterna } from "@/lib/accesoConsultaExterna";
+import { RUTA_BAJAS_SIS, RUTA_SOLICITUDES_SIS, gestionaSis } from "@/lib/accesoSis";
 
 type Perfil = UserProfile | null | undefined;
 
@@ -24,8 +25,10 @@ const esdomedOAdmin = (p: Perfil) => esEsdomed(p) || esAdmin(p);
 // SIMMOW: esdomed puntual, asistente administrativo (por si genera un alta con
 // la herramienta) y admin.
 const veSimmow = (p: Perfil) => p?.role === "esdomed" || p?.role === "asistente_esdomed" || esAdmin(p);
-// Solicitudes SIS y aprobación de trámites: superusuario + auxiliar administrativo.
+// Aprobación de trámites, configuración y auditoría: superusuario + auxiliar administrativo.
 const adminOAsistente = (p: Perfil) => esAdmin(p) || p?.role === "asistente_esdomed";
+// Lo del SIS (solicitudes de usuario y bajas): los mismos dos roles, por `lib/accesoSis`.
+const gestionaElSis = (p: Perfil) => gestionaSis(p?.role);
 // Personal con fila en el plan (ESDOMED, auxiliar, o admin con código de marcación).
 const esPersonalDelPlan = (p: Perfil) => esPersonalPlan(p?.role ?? "", p?.codigoMarcacion);
 
@@ -148,13 +151,23 @@ const MENU_ESDOMED: SeccionNav[] = [
     ],
   },
   {
+    // Usuarios del SIS: los que se piden (solicitudes y reposiciones de firma) y
+    // los que se deshabilitan. Salió de Administración, que ya pasaba de seis entradas.
+    titulo: "SIS",
+    icon: UserCog,
+    visibleSi: gestionaElSis,
+    entradas: [
+      { href: RUTA_SOLICITUDES_SIS, label: "Solicitudes SIS", icon: UserPlus, globo: "solicitudesSis" },
+      { href: RUTA_BAJAS_SIS, label: "Usuarios SIS deshabilitados", icon: UserX },
+    ],
+  },
+  {
     titulo: "Administración",
     icon: ShieldCheck,
     visibleSi: adminOAsistente,
     entradas: [
       { href: "/dashboard/usuarios", label: "Usuarios", icon: Users, visibleSi: esAdmin },
       { href: "/dashboard/registros-medicos", label: "Registros de médicos", icon: Stethoscope, visibleSi: esAdmin },
-      { href: "/dashboard/solicitudes-usuarios-sis", label: "Solicitudes SIS", icon: UserPlus, globo: "solicitudesSis" },
       { href: "/dashboard/aprobacion-tramites", label: "Gestión de Trámites", icon: ClipboardCheck },
       { href: "/dashboard/inconsistencias-marcacion", label: "Inconsistencias de marcación", icon: FingerprintPattern, visibleSi: esAdmin },
       // Evaluación del desempeño (formulario MINSAL): solo el superusuario.
@@ -175,12 +188,24 @@ const MENU_ESDOMED: SeccionNav[] = [
   },
 ];
 
-// DIMES no tiene rutas alternativas: solo su bandeja SIS de solo lectura.
+// DIMES: su Inicio y las dos consultas del SIS, sin grupos (son tres entradas).
 const MENU_DIMES: SeccionNav[] = [
   {
-    entradas: [{ href: "/dashboard/solicitudes-usuarios-sis", label: "Solicitudes SIS", icon: UserPlus, globo: "solicitudesSis" }],
+    entradas: [
+      { href: "/dashboard", label: "Inicio", icon: LayoutDashboard, exact: true },
+      { href: RUTA_SOLICITUDES_SIS, label: "Solicitudes SIS", icon: UserPlus, globo: "solicitudesSis" },
+      { href: RUTA_BAJAS_SIS, label: "Usuarios SIS deshabilitados", icon: UserX },
+    ],
   },
 ];
+
+/**
+ * DIMES solo abre las rutas de su menú: el layout devuelve cualquier otra a su
+ * Inicio. Sale del mismo registro, así el menú y el veto no se desalinean.
+ */
+export function rutaPermitidaDimes(pathname: string): boolean {
+  return MENU_DIMES.some(s => s.entradas.some(e => pathname === e.href || (!e.exact && pathname.startsWith(e.href + "/"))));
+}
 
 // Menú del dashboard para ESDOMED, admin, DIMES y el jefe UCI/UCIN. Trabajo
 // Social tiene el suyo en navTrabajoSocial.

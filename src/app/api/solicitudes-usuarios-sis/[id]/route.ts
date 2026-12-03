@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import { type EstadoSolicitudSis } from "@/lib/solicitudesUsuarioSis";
+import { COLECCION_SOLICITUDES_SIS, cambiaPendientes } from "@/lib/solicitudesSisResumen";
+import { publicarResumenSis } from "@/lib/solicitudesSisResumenServidor";
 
-const SOLICITUDES = "solicitudes_usuarios_sis";
+const SOLICITUDES = COLECCION_SOLICITUDES_SIS;
 const estadosValidos = new Set<EstadoSolicitudSis>(["pendiente", "en_proceso", "creado", "rechazado"]);
 const cargosMedicos = new Set(["medico_interno", "medico_radiologo", "medico_licenciado"]);
 
@@ -84,5 +86,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         }
       : {}),
   });
+  // El globo del menú escucha el resumen: se recuenta si dejó de estar pendiente (o volvió a estarlo).
+  if (cambiaPendientes(datosActuales?.estado, estado)) await publicarResumenSis();
   return NextResponse.json({ ok: true });
 }

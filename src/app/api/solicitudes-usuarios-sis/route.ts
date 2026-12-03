@@ -13,8 +13,10 @@ import {
   normalizarNombrePersona,
   JEFATURAS_AUTORIZADORAS_SIS,
 } from "@/lib/solicitudesUsuarioSis";
+import { COLECCION_SOLICITUDES_SIS, pendientesParaRol, veReposicionesSis } from "@/lib/solicitudesSisResumen";
+import { comprobarResumenSis, leerResumenSis, publicarResumenSis } from "@/lib/solicitudesSisResumenServidor";
 
-const SOLICITUDES = "solicitudes_usuarios_sis";
+const SOLICITUDES = COLECCION_SOLICITUDES_SIS;
 
 const cargosValidos = new Set<string>(CARGOS_USUARIO_SIS.map((cargo) => cargo.value));
 const especialidadesValidas = new Set<string>(ESPECIALIDADES_SIS);
@@ -139,6 +141,8 @@ export async function POST(req: NextRequest) {
     creadoEn: FieldValue.serverTimestamp(),
     actualizadoEn: FieldValue.serverTimestamp(),
   });
+  // El globo del menú escucha el resumen: avisa que entró una solicitud.
+  await publicarResumenSis("usuario");
 
   return NextResponse.json({ ok: true });
 }
@@ -148,43 +152,28 @@ export async function GET(req: NextRequest) {
   const rol = await obtenerRolLector(req);
   if (!rol) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
 
-  // Resumen liviano para el centro global de notificaciones. Conserva los
-  // datos completos en la bandeja y evita conceder lectura directa de esta
-  // colección desde el navegador.
-  if (new URL(req.url).searchParams.get("resumen") === "pendientes") {
-    const [usuariosSnap, reposicionesSnap] = await Promise.all([
-      adminDb.collection(SOLICITUDES).where("estado", "==", "pendiente").get(),
-      (rol === "admin" || rol === "asistente_esdomed")
-        ? adminDb.collection("solicitudes_reposicion_llave_sis").where("estado", "==", "pendiente").get()
-        : Promise.resolve(null),
-    ]);
-    const solicitudesUsuarios = usuariosSnap.docs.map((doc) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        nombre: texto(data.nombre, 120),
-        servicio: texto(data.servicio, 160),
-        creadoEn: fechaIso(data.creadoEn),
-        tipo: "usuario",
-      };
+  // Resumen liviano para el aviso del menú: el número de pendientes (por
+  // agregación) y las últimas solicitudes, no todas las pendientes. El globo ya
+  // no sondea esta ruta: escucha `configuracion/solicitudes_sis` y solo la
+  // llama cuando entra una solicitud, para saber a quién anunciar.
+  const parametros = new URL(req.url).searchParams;
+  if (parametros.get("resumen") === "pendientes") {
+    const veReposiciones = veReposicionesSis(rol);
+    const { conteo, recientes } = await leerResumenSis({ fresco: parametros.get("fresco") === "1" });
+    return NextResponse.json({
+      pendientes: pendientesParaRol(conteo, veReposiciones),
+      solicitudes: recientes.filter((s) => veReposiciones || s.tipo === "usuario"),
     });
-    const solicitudesReposicion = (reposicionesSnap?.docs ?? []).map((doc) => {
-      const data = doc.data();
-      return {
-        id: doc.id,
-        nombre: texto(data.medicoNombre, 120),
-        servicio: Array.isArray(data.medicoServicios) ? data.medicoServicios.map((item) => texto(item, 100)).filter(Boolean).join(" / ") : "",
-        creadoEn: fechaIso(data.creadoEn),
-        tipo: "reposicion_llave",
-      };
-    });
-    const solicitudes = [...solicitudesUsuarios, ...solicitudesReposicion];
-    return NextResponse.json({ pendientes: solicitudes.length, solicitudes });
   }
 
   // DIMES consulta la misma bandeja completa que Administración. Su permiso es
   // solo de lectura: el endpoint PATCH continúa reservado exclusivamente al admin.
-  const snap = await adminDb.collection(SOLICITUDES).orderBy("creadoEn", "desc").limit(300).get();
+  // Al abrir la bandeja se comprueba de paso que el globo del menú esté al día
+  // (un estado cambiado por fuera de la API lo deja desfasado).
+  const [snap] = await Promise.all([
+    adminDb.collection(SOLICITUDES).orderBy("creadoEn", "desc").limit(300).get(),
+    comprobarResumenSis(),
+  ]);
   const solicitudes = snap.docs.map((doc) => {
     const data = doc.data();
     const {

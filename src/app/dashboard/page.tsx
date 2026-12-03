@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { collection, query, where, getCountFromServer } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
@@ -9,6 +8,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { BannerBienvenida } from "@/components/BannerBienvenida";
 import { ArrowRightLeft, HeartPulse, Printer, ChevronRight } from "lucide-react";
 import { InicioTrabajoSocial } from "@/components/InicioTrabajoSocial";
+import { InicioDimes } from "@/components/sis/InicioDimes";
+import { esDimes } from "@/lib/accesoSis";
 import { UltimaSincronizacionSis } from "@/components/esdomed/UltimaSincronizacionSis";
 import { EquipoDelDia, TurnoDeHoy, grupoActual, useJornadaEquipo } from "@/components/esdomed/JornadaEquipo";
 import { TramitesInicio } from "@/components/esdomed/TramitesInicio";
@@ -36,17 +37,13 @@ export default function DashboardPage() {
   // Trabajo Social tiene su propio inicio (sus pendientes y accesos), no el
   // panel de ESDOMED; así tampoco dispara los conteos de ESDOMED.
   if (profile?.role === "trabajo_social") return <InicioTrabajoSocial />;
+  // DIMES también tiene el suyo: lo último de los usuarios del SIS.
+  if (esDimes(profile?.role)) return <InicioDimes />;
   return <PanelEsdomed />;
 }
 
 function PanelEsdomed() {
   const { profile } = useAuth();
-  const router = useRouter();
-
-  // DIMES no tiene panel de inicio: va a su única vista.
-  useEffect(() => {
-    if (profile?.role === "medico_licenciado_dimes") router.replace("/dashboard/solicitudes-usuarios-sis");
-  }, [profile, router]);
 
   const [counts, setCounts] = useState({
     traslado:  { pend: 0, total: 0 },
