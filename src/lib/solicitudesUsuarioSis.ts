@@ -73,6 +73,7 @@ export const JEFATURAS_SIS: { nombre: string; cargo?: string }[] = [
   { nombre: "Maria Fernanda Cruz Zelaya", cargo: "Jefe de Emergencia" },
   { nombre: "Rosa Carolina Beltran Henriquez" },
   { nombre: "Heber Benjamin Cardoza Guevara", cargo: "Jefe de ESDOMED" },
+  { nombre: "Brenda Abigail Benítez Benítez" },
 ];
 
 export const JEFATURAS_AUTORIZADORAS_SIS: string[] = JEFATURAS_SIS.map((j) => j.nombre);
