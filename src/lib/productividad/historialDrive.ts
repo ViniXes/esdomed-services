@@ -82,7 +82,7 @@ export function idArchivoDrive(anio: number, hoja: HojaDrive): string {
   return `${anio}_${hoja}`;
 }
 
-/** "dd/mm/aaaa [hh:mm[:ss]]" → mes "aaaa-mm" y fecha ISO; null si no calza. */
+/** "dd/mm/aaaa" con hora opcional (hh:mm o hh:mm:ss) → mes "aaaa-mm" y fecha ISO; null si no calza. */
 export function leerFechaSheet(texto: string): { mes: string; fecha: string } | null {
   const match = texto.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
   if (!match) return null;
