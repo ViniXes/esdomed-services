@@ -4,6 +4,7 @@ import { Fragment } from "react";
 import type { PlanTrabajo } from "@/types";
 import { getHorario, totalHorasFila } from "@/lib/esdomed/horarios";
 import { diasDelMesArray, inicialesDeMes, compararFilasPlan } from "@/lib/esdomed/plan";
+import { textoNumeroHoras } from "@/lib/esdomed/horasProgramadas";
 
 interface Props {
   plan: PlanTrabajo;
@@ -55,7 +56,7 @@ export function PlanPrintLayout({ plan, departamento = "ESDOMED" }: Props) {
               <p className="text-[11px] font-bold">DEPARTAMENTO: {departamento.toUpperCase()}</p>
               <p className="text-[9px]">
                 <span className="font-bold">NÚMERO DE HORAS: </span>
-                {plan.numeroHoras || "—"}
+                {textoNumeroHoras(plan)}
               </p>
             </div>
           </div>

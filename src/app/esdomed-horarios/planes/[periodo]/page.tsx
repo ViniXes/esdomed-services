@@ -50,6 +50,7 @@ import {
   permisoDelDia,
 } from "@/lib/esdomed/permisos-plan";
 import { esDiaNoLaboralAdministrativo } from "@/lib/esdomed/calendario-plan";
+import { horasProgramadas, textoNumeroHoras } from "@/lib/esdomed/horasProgramadas";
 import {
   cargarProgramacionVacaciones,
   describirCambiosVacaciones,
@@ -129,6 +130,11 @@ function versionPlan(plan: Partial<PlanTrabajo> | null | undefined): number {
   return 0;
 }
 
+/** Meta guardada en un borrador local: solo cuenta si es un número (vacía no pisa la programada). */
+function metaDelBorrador(valor: number | "" | undefined, base: number | ""): number | "" {
+  return typeof valor === "number" ? valor : base;
+}
+
 function fechaHoraCorta(ms: number): string {
   return new Date(ms).toLocaleString("es-SV", { dateStyle: "medium", timeStyle: "short" });
 }
@@ -141,6 +147,8 @@ export default function EditorPlanPage() {
 
   const dias = useMemo(() => diasDelMesArray(anio, mes), [anio, mes]);
   const iniciales = useMemo(() => inicialesDeMes(anio, mes), [anio, mes]);
+  // Programación oficial de RRHH para este mes (null si aún no hay del año).
+  const programadas = useMemo(() => horasProgramadas(anio, mes), [anio, mes]);
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -335,8 +343,9 @@ export default function EditorPlanPage() {
         if (snap.exists()) {
           const plan = snap.data() as PlanTrabajo;
           numeroHorasBase = plan.numeroHoras ?? "";
-          metaAdminBase = plan.metaHorasAdmin ?? "";
-          metaOperativaBase = plan.metaHorasOperativas ?? "";
+          // Un plan guardado conserva sus metas; si no tenía, toma las de RRHH.
+          metaAdminBase = plan.metaHorasAdmin ?? programadas?.administrativo ?? "";
+          metaOperativaBase = plan.metaHorasOperativas ?? programadas?.operativo ?? "";
           setCreadoMeta({
             creadoEn: plan.creadoEn,
             creadoPorId: plan.creadoPorId,
@@ -353,8 +362,9 @@ export default function EditorPlanPage() {
           setCreadoMeta(null);
           const planAnterior = prevSnap.exists() ? prevSnap.data() as PlanTrabajo : null;
           numeroHorasBase = planAnterior?.numeroHoras ?? "";
-          metaAdminBase = planAnterior?.metaHorasAdmin ?? "";
-          metaOperativaBase = planAnterior?.metaHorasOperativas ?? "";
+          // Mes nuevo: manda la programación de RRHH; sin ella, las metas del mes anterior.
+          metaAdminBase = programadas?.administrativo ?? planAnterior?.metaHorasAdmin ?? "";
+          metaOperativaBase = programadas?.operativo ?? planAnterior?.metaHorasOperativas ?? "";
           filasBase = prepararFilasNuevoPeriodo(lista, planAnterior, anio, mes);
         }
 
@@ -387,8 +397,8 @@ export default function EditorPlanPage() {
                 excluirUids: quitadosBase.map((q) => q.uid),
               });
               numeroHorasBase = borrador.numeroHoras ?? numeroHorasBase;
-              metaAdminBase = borrador.metaHorasAdmin ?? metaAdminBase;
-              metaOperativaBase = borrador.metaHorasOperativas ?? metaOperativaBase;
+              metaAdminBase = metaDelBorrador(borrador.metaHorasAdmin, metaAdminBase);
+              metaOperativaBase = metaDelBorrador(borrador.metaHorasOperativas, metaOperativaBase);
               borradorRecuperado = true;
             }
           }
@@ -472,8 +482,8 @@ export default function EditorPlanPage() {
               filasRef.current = filasBorrador;
               setFilas(filasBorrador);
               setNumeroHoras(borrador.numeroHoras ?? numeroHorasBase);
-              setMetaHorasAdmin(borrador.metaHorasAdmin ?? metaAdminBase);
-              setMetaHorasOperativas(borrador.metaHorasOperativas ?? metaOperativaBase);
+              setMetaHorasAdmin(metaDelBorrador(borrador.metaHorasAdmin, metaAdminBase));
+              setMetaHorasOperativas(metaDelBorrador(borrador.metaHorasOperativas, metaOperativaBase));
               setGuardado(false);
             },
           });
@@ -648,7 +658,7 @@ export default function EditorPlanPage() {
       {
         anio,
         mes,
-        numeroHoras: numeroHoras.trim(),
+        numeroHoras: textoNumeroHoras({ numeroHoras, metaHorasAdmin, metaHorasOperativas }),
         filas: filas.map((f) => ({
           uid: f.uid,
           codigoMarcacion: f.codigoMarcacion ?? "",
@@ -707,8 +717,11 @@ export default function EditorPlanPage() {
       return vacacionesRef.current ? sincronizarVacacionesEnFilas(copiadas, vacacionesRef.current, mes).filas : copiadas;
     });
     if (!numeroHoras && prevPlan.numeroHoras) setNumeroHoras(prevPlan.numeroHoras);
-    if (metaHorasAdmin === "" && prevPlan.metaHorasAdmin) setMetaHorasAdmin(prevPlan.metaHorasAdmin);
-    if (metaHorasOperativas === "" && prevPlan.metaHorasOperativas) setMetaHorasOperativas(prevPlan.metaHorasOperativas);
+    // Las metas no se copian si RRHH ya programó este mes.
+    const metaAdminCopia = programadas?.administrativo ?? prevPlan.metaHorasAdmin;
+    const metaOperativaCopia = programadas?.operativo ?? prevPlan.metaHorasOperativas;
+    if (metaHorasAdmin === "" && metaAdminCopia) setMetaHorasAdmin(metaAdminCopia);
+    if (metaHorasOperativas === "" && metaOperativaCopia) setMetaHorasOperativas(metaOperativaCopia);
     setModalState({ tipo: "exito", titulo: "Patrón Copiado", mensaje: `Se han copiado los turnos desde ${labelPeriodo(prevPeriodo)}. Las vacaciones de ese mes no se copian; se marcan las programadas para este mes. Por favor, ajusta los detalles antes de guardar.` });
     setGuardado(false);
   };
@@ -1158,6 +1171,14 @@ export default function EditorPlanPage() {
             placeholder="Ej: 168"
             className="w-24 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
           />
+          {programadas && (
+            <MetaProgramada
+              actual={metaHorasAdmin}
+              oficial={programadas.administrativo}
+              anio={anio}
+              onUsar={() => { setMetaHorasAdmin(programadas.administrativo); setGuardado(false); }}
+            />
+          )}
         </div>
         <div className="flex items-center gap-2">
           <label className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Meta Hrs Operativas:</label>
@@ -1168,14 +1189,24 @@ export default function EditorPlanPage() {
             placeholder="Ej: 160"
             className="w-24 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-center"
           />
+          {programadas && (
+            <MetaProgramada
+              actual={metaHorasOperativas}
+              oficial={programadas.operativo}
+              anio={anio}
+              onUsar={() => { setMetaHorasOperativas(programadas.operativo); setGuardado(false); }}
+            />
+          )}
         </div>
         <div className="flex items-center gap-2 ml-auto">
-          <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">Etiqueta texto (opcional):</label>
+          <label className="text-xs font-semibold text-slate-500 dark:text-slate-400" title="Se imprime en «Número de horas». Si queda vacía, se imprimen las metas.">
+            Número de horas impreso (opcional):
+          </label>
           <input
             value={numeroHoras}
             onChange={(e) => { setNumeroHoras(e.target.value); setGuardado(false); }}
-            placeholder="Ej: 168 Adm / 168 Ope"
-            className="w-48 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#c9a892]"
+            placeholder={textoNumeroHoras({ metaHorasAdmin, metaHorasOperativas }) === "—" ? "Ej: 168 Adm / 168 Ope" : textoNumeroHoras({ metaHorasAdmin, metaHorasOperativas })}
+            className="w-64 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#c9a892]"
           />
         </div>
       </div>
@@ -1613,6 +1644,40 @@ export default function EditorPlanPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Al lado de cada meta: si coincide con la programación de RRHH lo indica; si
+ * no (plan guardado antes, borrador viejo o cambio a mano), ofrece usarla.
+ */
+function MetaProgramada({ actual, oficial, anio, onUsar }: {
+  actual: number | "";
+  oficial: number;
+  anio: number;
+  onUsar: () => void;
+}) {
+  if (actual === oficial) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+        title={`Coincide con la programación de horas ${anio} de RRHH`}
+      >
+        <Check size={12} strokeWidth={2.5} /> RRHH {anio}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-300">
+      RRHH {anio}: <strong className="tabular-nums">{oficial} h</strong>
+      <button
+        type="button"
+        onClick={onUsar}
+        className="rounded-md px-1.5 py-0.5 font-semibold text-blue-700 transition-colors hover:bg-blue-50 dark:text-cyan-300 dark:hover:bg-slate-800"
+      >
+        Usar
+      </button>
+    </span>
   );
 }
 

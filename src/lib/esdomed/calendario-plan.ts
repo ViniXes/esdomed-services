@@ -4,7 +4,11 @@
  * Las fechas adicionales se escriben como AAAA-MM-DD. Esto permite incorporar
  * asuetos extraordinarios sin alterar perfiles de usuario ni otros módulos.
  */
-export const DIAS_NO_LABORALES_ADMIN_ADICIONALES: readonly string[] = [];
+export const DIAS_NO_LABORALES_ADMIN_ADICIONALES: readonly string[] = [
+  // Programación de RRHH 2027: la vacación de Semana Santa incluye el lunes
+  // después de Pascua (22 al 26 y 29 de marzo; marzo queda en 136 h).
+  "2027-03-29",
+];
 
 const DIAS_ADICIONALES = new Set(DIAS_NO_LABORALES_ADMIN_ADICIONALES);
 
