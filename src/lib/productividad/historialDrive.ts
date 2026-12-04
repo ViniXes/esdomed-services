@@ -134,6 +134,24 @@ export function registrosArchivadosDelMes(archivo: Pick<ArchivoDriveAnio, "porNo
   return registros.sort((a, b) => a.fecha.localeCompare(b.fecha));
 }
 
+/** Primer año con hoja: antes no hay nada que respaldar. */
+export const PRIMER_ANIO_DRIVE = Math.min(...Object.keys(HOJAS_DRIVE_POR_ANIO).map(Number));
+
+/** Los 12 meses de un año ya cerrados a la fecha (El Salvador, "YYYY-MM-DD"). */
+export function mesesCerradosDelAnio(anio: number, hoySV: string): string[] {
+  return Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, "0")}`).filter((m) => mesCerrado(m, hoySV));
+}
+
+/**
+ * Año anterior que falta respaldar completo (sus 12 meses), o null. Así el
+ * respaldo anual se hace solo con la primera consulta del año nuevo.
+ */
+export function anioPorRespaldar(hoySV: string, mesesGuardados: string[] | undefined): number | null {
+  const anio = Number(hoySV.slice(0, 4)) - 1;
+  if (anio < PRIMER_ANIO_DRIVE) return null;
+  return (mesesGuardados?.length ?? 0) >= 12 ? null : anio;
+}
+
 /** Último día del mes ya pasó (fecha de El Salvador): solo esos meses se archivan. */
 export function mesCerrado(mes: string, hoySV: string): boolean {
   return mes < hoySV.slice(0, 7);

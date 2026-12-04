@@ -1,5 +1,0 @@
-{
-  "crons": [
-    { "path": "/api/cron/archivar-productividad-drive", "schedule": "0 7 1 1 *" }
-  ]
-}

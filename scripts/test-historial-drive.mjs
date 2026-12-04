@@ -61,4 +61,12 @@ assert.ok(hd.mesCerrado("2026-11", "2026-12-04"));
 assert.ok(!hd.mesCerrado("2026-12", "2026-12-04"));
 assert.ok(hd.mesCerrado("2026-12", "2027-01-01"));
 
+// Respaldo anual automático: solo el año anterior incompleto, nunca antes de la primera hoja.
+assert.equal(hd.anioPorRespaldar("2027-01-01", undefined), 2026);
+assert.equal(hd.anioPorRespaldar("2027-03-10", ["2026-01", "2026-11"]), 2026);
+assert.equal(hd.anioPorRespaldar("2027-01-01", Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`)), null);
+assert.equal(hd.anioPorRespaldar("2026-12-04", undefined), null);
+assert.equal(hd.mesesCerradosDelAnio(2026, "2027-01-01").length, 12);
+assert.equal(hd.mesesCerradosDelAnio(2026, "2026-12-04").length, 11);
+
 console.log("✅ test-historial-drive: todo bien");
