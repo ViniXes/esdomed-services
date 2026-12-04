@@ -72,3 +72,6 @@ next-env.d.ts
 # Respaldos locales de scripts
 respaldo-configuracion-servicios-*.json
 respaldo-censos-*.json
+
+# Respaldo del historial Drive de productividad
+productividad-drive-*.xlsx
