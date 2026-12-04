@@ -15,7 +15,14 @@ import {
   queryFichasServicios,
   queryFichasTodas,
 } from "@/lib/fichasCuidadosCriticosQueries";
-import { fechaCuidadosCriticos } from "@/lib/fechasCuidadosCriticos";
+import {
+  anioFichaCuidadosCriticos,
+  anioMasRecienteDelMes,
+  aniosDeFichas,
+  fechaCuidadosCriticos,
+  fichaEnAnio,
+  type FiltroAnio,
+} from "@/lib/fechasCuidadosCriticos";
 import { serviciosPorTipoMedico, tipoUnidadPorServicio } from "@/lib/cuidadosCriticos";
 import {
   esValorRegistrado,
@@ -87,6 +94,9 @@ export default function CuidadosCriticosDashboardPage() {
   const { profile, loading } = useAuth();
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [filtroMes, setFiltroMes] = useState<FiltroMes>(() => new Date().getMonth() + 1);
+  // null = el año sigue al mes elegido (en enero, "diciembre" es el del año pasado).
+  const [anioElegido, setAnioElegido] = useState<FiltroAnio | null>(null);
+  const filtroAnio: FiltroAnio = anioElegido ?? (filtroMes === "todos" ? "todos" : anioMasRecienteDelMes(filtroMes - 1));
   const [filtroCierre, setFiltroCierre] = useState<FiltroCierre>("todos");
   const [soloSolicitudes, setSoloSolicitudes] = useState(false);
   const [verHistorial, setVerHistorial] = useState(false);
@@ -126,7 +136,8 @@ export default function CuidadosCriticosDashboardPage() {
     }
   };
 
-  const fichasPeriodoCierre = fichas.filter(ficha => {
+  const fichasDelAnio = fichas.filter(ficha => fichaEnAnio(ficha, filtroAnio));
+  const fichasPeriodoCierre = fichasDelAnio.filter(ficha => {
     const pendiente = fichaPendienteCierreCuidadosCriticos(ficha);
     if (filtroMes !== "todos" && mesFicha(ficha) !== filtroMes) return false;
     if (filtroCierre === "activos") return !fichaEgresada(ficha);
@@ -135,7 +146,7 @@ export default function CuidadosCriticosDashboardPage() {
     if (filtroCierre === "sin_diagnostico_egreso") return fichaCerradaSinDiagnosticoEgresoCuidadosCriticos(ficha);
     return true;
   });
-  const fichasPeriodoSinFiltroCierre = fichas.filter(ficha => filtroMes === "todos" || mesFicha(ficha) === filtroMes);
+  const fichasPeriodoSinFiltroCierre = fichasDelAnio.filter(ficha => filtroMes === "todos" || mesFicha(ficha) === filtroMes);
   const fichasSinDiagnosticoEgresoPeriodo = fichasPeriodoSinFiltroCierre.filter(fichaCerradaSinDiagnosticoEgresoCuidadosCriticos);
   const fichasPorTipo = filtro === "todos"
     ? fichasPeriodoCierre
@@ -144,6 +155,8 @@ export default function CuidadosCriticosDashboardPage() {
     ? fichasPeriodoSinFiltroCierre
     : fichasPeriodoSinFiltroCierre.filter(ficha => tipoFicha(ficha) === filtro);
   const fichasFiltradas = [...fichasPorTipo].sort((a, b) => {
+    const anios = (anioFichaCuidadosCriticos(a) ?? 0) - (anioFichaCuidadosCriticos(b) ?? 0);
+    if (anios !== 0) return anios;
     const mesA = mesFicha(a);
     const mesB = mesFicha(b);
     if (mesA !== mesB) return mesA - mesB;
@@ -164,7 +177,10 @@ export default function CuidadosCriticosDashboardPage() {
   const alternarSoloSolicitudes = () => {
     setSoloSolicitudes(prev => {
       const siguiente = !prev;
-      if (siguiente) setFiltroMes("todos"); // evita que el periodo esconda la solicitud que se busca
+      if (siguiente) { // evita que el periodo esconda la solicitud que se busca
+        setFiltroMes("todos");
+        setAnioElegido("todos");
+      }
       return siguiente;
     });
   };
@@ -361,6 +377,19 @@ export default function CuidadosCriticosDashboardPage() {
                 <option value="todos">Todos los meses</option>
                 {MESES.map((mes, index) => (
                   <option key={mes} value={index + 1}>{mes}</option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="block text-[11px] font-semibold text-slate-500">Año</span>
+              <select
+                value={filtroAnio}
+                onChange={event => setAnioElegido(event.target.value === "todos" ? "todos" : Number(event.target.value))}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <option value="todos">Todos</option>
+                {aniosDeFichas(fichas, filtroAnio).map(anio => (
+                  <option key={anio} value={anio}>{anio}</option>
                 ))}
               </select>
             </label>

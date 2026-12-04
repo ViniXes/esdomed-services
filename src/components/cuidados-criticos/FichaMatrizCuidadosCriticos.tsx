@@ -13,6 +13,12 @@ import {
 import { cargarCIE10 } from "@/lib/cie10";
 import { SERVICIOS_HOSPITALARIOS } from "@/lib/servicios";
 import {
+  anioParaFechaIngreso,
+  completarAnioCorto,
+  fechaFichaNoPermitida,
+  limitesFechaFicha,
+} from "@/lib/fechasCuidadosCriticos";
+import {
   aplicarCalculosBasicos,
   aplicarValoresPorDefectoMatriz,
   CAMPOS_CIERRE_CUIDADOS_CRITICOS,
@@ -20,6 +26,7 @@ import {
   camposPendientesCierreCuidadosCriticos,
   datosAutomaticosPaciente,
   gruposMatrizPorTipo,
+  MESES,
   normalizarDatosSiNoMatriz,
   normalizarValorSiNo,
   rangoFechaParaMes,
@@ -151,6 +158,19 @@ export function FichaMatrizCuidadosCriticos({ paciente, tipo, servicioEstancia, 
       return;
     }
 
+    const fechasMalas = todosLosCampos.filter(campo => campo.tipo === "date" && fechaFichaNoPermitida(
+      valorComoTexto(datosValidados[campo.key]),
+      valorComoTexto(datosGuardados?.[campo.key]),
+    ));
+    if (fechasMalas.length > 0) {
+      const { min } = limitesFechaFicha();
+      setMessage({
+        tipo: "error",
+        texto: `No se guardó. Revisa el año en: ${[...new Set(fechasMalas.map(campo => campo.label))].join(", ")}. Solo se aceptan fechas desde el año ${min.slice(0, 4)} hasta hoy.`,
+      });
+      return;
+    }
+
     try {
       await onSave(datosValidados);
       setDatos(datosValidados);
@@ -219,6 +239,7 @@ export function FichaMatrizCuidadosCriticos({ paciente, tipo, servicioEstancia, 
                 tipoMedico={tipo}
                 valor={datosCalculados[campo.key]}
                 mesSeleccionado={valorComoTexto(datosCalculados.mes)}
+                fechaGuardada={valorComoTexto(datosGuardados?.[campo.key])}
                 bloqueado={camposBloqueados.has(campo.key)}
                 puedeEditarAutomaticos={puedeEditarAutomaticos}
                 destacarEgreso={Boolean(datosGuardados)}
@@ -276,7 +297,7 @@ function normalizarBusquedaCatalogo(value: string): string {
     .trim();
 }
 
-function CampoMatriz({ campo, tipoMedico, valor, mesSeleccionado, bloqueado, puedeEditarAutomaticos, destacarEgreso, pendienteCierre, onChange }: { campo: CampoMatrizCuidadosCriticos; tipoMedico: TipoMedicoCuidadosCriticos; valor: unknown; mesSeleccionado?: string; bloqueado?: boolean; puedeEditarAutomaticos?: boolean; destacarEgreso?: boolean; pendienteCierre?: boolean; onChange: (value: string) => void }) {
+function CampoMatriz({ campo, tipoMedico, valor, mesSeleccionado, bloqueado, puedeEditarAutomaticos, destacarEgreso, pendienteCierre, fechaGuardada, onChange }: { campo: CampoMatrizCuidadosCriticos; tipoMedico: TipoMedicoCuidadosCriticos; valor: unknown; mesSeleccionado?: string; bloqueado?: boolean; puedeEditarAutomaticos?: boolean; destacarEgreso?: boolean; pendienteCierre?: boolean; fechaGuardada?: string; onChange: (value: string) => void }) {
   const text = campo.tipo === "yesno" ? normalizarValorSiNo(valor) : valorComoTexto(valor);
   const [editandoNumero, setEditandoNumero] = useState(false);
   const esNumero = campo.tipo === "number";
@@ -293,8 +314,12 @@ function CampoMatriz({ campo, tipoMedico, valor, mesSeleccionado, bloqueado, pue
   const automatico = !puedeEditarAutomaticos && (campo.automatico || bloqueado);
   const esAutomaticoEditable = puedeEditarAutomaticos && (campo.automatico || bloqueado);
   const esFechaIngreso = campo.key === "fecha_ingreso_al_servicio" && campo.tipo === "date";
-  const anioReferencia = /^\d{4}-\d{2}-\d{2}$/.test(inputValue) ? Number(inputValue.slice(0, 4)) : new Date().getFullYear();
-  const rangoFechaIngreso = esFechaIngreso && mesSeleccionado ? rangoFechaParaMes(mesSeleccionado, anioReferencia) : null;
+  const rangoFechaIngreso = esFechaIngreso && mesSeleccionado
+    ? rangoFechaParaMes(mesSeleccionado, anioParaFechaIngreso(MESES.indexOf(mesSeleccionado), inputValue))
+    : null;
+  const limitesFecha = campo.tipo === "date" ? limitesFechaFicha() : undefined;
+  // Solo con el año ya completo, para no avisar mientras se está escribiendo.
+  const avisoFecha = limitesFecha && /^[1-9]\d{3,}-/.test(inputValue) && fechaFichaNoPermitida(inputValue, fechaGuardada);
   return (
     <label className={`${campo.tipo === "textarea" ? "md:col-span-2 xl:col-span-3" : ""} ${campoEgreso ? `rounded-xl border p-2 ${pendienteCierre || cierreSinDato ? "border-rose-300/80 bg-rose-50/60 dark:border-rose-700/80 dark:bg-rose-950/25" : "border-emerald-200/70 bg-emerald-50/40 dark:border-emerald-900/60 dark:bg-emerald-950/20"}` : ""}`}>
       <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
@@ -350,8 +375,8 @@ function CampoMatriz({ campo, tipoMedico, valor, mesSeleccionado, bloqueado, pue
         <input
           type={esNumero ? "text" : campo.tipo}
           inputMode={esNumero ? "numeric" : undefined}
-          min={esNumero ? 0 : rangoFechaIngreso?.min}
-          max={rangoFechaIngreso?.max}
+          min={esNumero ? 0 : limitesFecha && (rangoFechaIngreso?.min ?? limitesFecha.min)}
+          max={limitesFecha && (rangoFechaIngreso && rangoFechaIngreso.max < limitesFecha.max ? rangoFechaIngreso.max : limitesFecha.max)}
           step={esNumero ? "1" : undefined}
           value={inputValue}
           disabled={automatico}
@@ -367,9 +392,18 @@ function CampoMatriz({ campo, tipoMedico, valor, mesSeleccionado, bloqueado, pue
               onChange(valorIngresado ? valorNumericoEnteroComoTexto(valorIngresado) : "0");
               return;
             }
-            if (!rangoFechaIngreso || !event.currentTarget.value) return;
-            if (event.currentTarget.value < rangoFechaIngreso.min) onChange(rangoFechaIngreso.min);
-            else if (event.currentTarget.value > rangoFechaIngreso.max) onChange(rangoFechaIngreso.max);
+            const escrito = event.currentTarget.value;
+            if (campo.tipo !== "date" || !escrito) return;
+            const fecha = completarAnioCorto(escrito);
+            // El rango se recalcula con el año ya completo.
+            // Una fecha no permitida se deja como se escribió: se avisa y no se guarda,
+            // en vez de cambiarla por otra sin que se note.
+            const rango = esFechaIngreso && mesSeleccionado && !fechaFichaNoPermitida(fecha, fechaGuardada)
+              ? rangoFechaParaMes(mesSeleccionado, anioParaFechaIngreso(MESES.indexOf(mesSeleccionado), fecha))
+              : null;
+            if (rango && fecha < rango.min) onChange(rango.min);
+            else if (rango && fecha > rango.max) onChange(rango.max);
+            else if (fecha !== escrito) onChange(fecha);
           }}
           onChange={event => {
             if (!esNumero) {
@@ -381,6 +415,11 @@ function CampoMatriz({ campo, tipoMedico, valor, mesSeleccionado, bloqueado, pue
           }}
           className={inputCls}
         />
+      )}
+      {avisoFecha && (
+        <span className="mt-1 block text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+          Revisa el año: solo desde {limitesFecha.min.slice(0, 4)} hasta hoy.
+        </span>
       )}
     </label>
   );

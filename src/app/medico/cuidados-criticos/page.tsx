@@ -34,7 +34,7 @@ import {
   suscribirPacientesCuidadosCriticos,
   unirFichas,
 } from "@/lib/fichasCuidadosCriticosQueries";
-import { fechaCuidadosCriticos } from "@/lib/fechasCuidadosCriticos";
+import { anioFichaCuidadosCriticos, fechaCuidadosCriticos, fichaEnAnio } from "@/lib/fechasCuidadosCriticos";
 import { ubicacionLabel } from "@/lib/servicios";
 import { FichaMatrizCuidadosCriticos } from "@/components/cuidados-criticos/FichaMatrizCuidadosCriticos";
 import {
@@ -609,11 +609,14 @@ export default function CuidadosCriticosMedicoPage() {
     }
     if (!fichaSeleccionada?.id && duplicadasMismaFecha.length === 0) {
       const mesSeleccionado = mesMatrizDesdeDatos(datosParaGuardar);
+      // Mismo mes de otro año no es un posible duplicado.
+      const anioSeleccionado = anioFichaCuidadosCriticos({ datos: datosParaGuardar }) ?? new Date().getFullYear();
       const duplicadasMismoMes = mesSeleccionado
         ? fichasPacienteActualizadas.filter(ficha =>
           ficha.id !== fichaSeleccionada?.id
           && ficha.pacienteExpediente === selected.expediente
           && mesMatrizDesdeDatos(ficha.datos) === mesSeleccionado
+          && fichaEnAnio(ficha, anioSeleccionado)
         )
         : [];
 
@@ -623,7 +626,7 @@ export default function CuidadosCriticosMedicoPage() {
           .map(detalleFichaDuplicadaMes)
           .join("\n");
         const continuar = window.confirm([
-          `Advertencia: este paciente ya tiene ${duplicadasMismoMes.length} registro${duplicadasMismoMes.length === 1 ? "" : "s"} UCI/UCIN en ${mesSeleccionado}.`,
+          `Advertencia: este paciente ya tiene ${duplicadasMismoMes.length} registro${duplicadasMismoMes.length === 1 ? "" : "s"} UCI/UCIN en ${mesSeleccionado} ${anioSeleccionado}.`,
           detalleDuplicadas ? `Registros encontrados:\n${detalleDuplicadas}` : "",
           "Si es una nueva estancia real, puedes continuar. Si solo ibas a completar una ficha existente, cancela y abre el registro ya guardado.",
           "Deseas crear otra ficha de todas formas?",

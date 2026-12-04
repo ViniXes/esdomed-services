@@ -18,7 +18,6 @@ import {
   type UnidadMatrizDrive,
 } from "@/lib/matrizDriveCuidadosCriticos";
 
-const LIMITE_FICHAS = 5000;
 const inputCls = "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100";
 const MESES = MESES_INDICADORES.map(mes => mes.charAt(0) + mes.slice(1).toLowerCase());
 
@@ -50,15 +49,17 @@ export default function MatrizDriveUciPage() {
 function MatrizDrive({ clave }: { clave: (anio: number) => string }) {
   const hoy = new Date();
   const anioActual = hoy.getFullYear();
-  // Por defecto el último mes cerrado, que es el que se suele digitar.
-  const mesInicial = Math.max(hoy.getMonth(), 1);
+  // Por defecto el último mes cerrado, que es el que se suele digitar: en enero,
+  // diciembre del año anterior.
+  const anioInicial = hoy.getMonth() === 0 ? anioActual - 1 : anioActual;
+  const mesInicial = hoy.getMonth() === 0 ? 12 : hoy.getMonth();
 
-  const [anio, setAnio] = useState(anioActual);
+  const [anio, setAnio] = useState(anioInicial);
   const [unidad, setUnidad] = useState<UnidadMatrizDrive>("uci");
   const [servicio, setServicio] = useState("todos");
   const [desde, setDesde] = useState(mesInicial);
   const [hasta, setHasta] = useState(mesInicial);
-  const [consulta, setConsulta] = useState(() => getFichasCuidadosCriticosCache(clave(anioActual)));
+  const [consulta, setConsulta] = useState(() => getFichasCuidadosCriticosCache(clave(anioInicial)));
   const [consultando, setConsultando] = useState(false);
   const [copiado, setCopiado] = useState("");
   const [error, setError] = useState("");
@@ -81,7 +82,7 @@ function MatrizDrive({ clave }: { clave: (anio: number) => string }) {
     setConsultando(true);
     setError("");
     try {
-      setConsulta(await consultarFichasCuidadosCriticos(clave(anio), [queryFichasTodas(LIMITE_FICHAS)]));
+      setConsulta(await consultarFichasCuidadosCriticos(clave(anio), [queryFichasTodas()]));
     } catch (e) {
       setError(`No se pudo consultar: ${e instanceof Error ? e.message : "error"}`);
     } finally {
@@ -186,11 +187,6 @@ function MatrizDrive({ clave }: { clave: (anio: number) => string }) {
 
       {error && (
         <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">{error}</p>
-      )}
-      {consulta && consulta.fichas.length >= LIMITE_FICHAS && (
-        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
-          La consulta llegó al tope de {LIMITE_FICHAS} fichas: los totales pueden estar incompletos.
-        </p>
       )}
 
       {!bloques || mesesDisponibles === 0 ? (

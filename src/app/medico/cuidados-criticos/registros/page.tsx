@@ -16,7 +16,14 @@ import {
   getFichasCuidadosCriticosCache,
   queryFichasServicios,
 } from "@/lib/fichasCuidadosCriticosQueries";
-import { fechaCuidadosCriticos } from "@/lib/fechasCuidadosCriticos";
+import {
+  anioFichaCuidadosCriticos,
+  anioMasRecienteDelMes,
+  aniosDeFichas,
+  fechaCuidadosCriticos,
+  fichaEnAnio,
+  type FiltroAnio,
+} from "@/lib/fechasCuidadosCriticos";
 import {
   esValorRegistrado,
   fichaCerradaSinDiagnosticoEgresoCuidadosCriticos,
@@ -167,6 +174,8 @@ function servicioEnLista(servicio: string | null | undefined, servicios: string[
 
 function ordenarFichas(fichas: FichaCuidadosCriticos[]) {
   return [...fichas].sort((a, b) => {
+    const anios = (anioFichaCuidadosCriticos(a) ?? 0) - (anioFichaCuidadosCriticos(b) ?? 0);
+    if (anios !== 0) return anios;
     const mesA = mesFicha(a);
     const mesB = mesFicha(b);
     if (mesA !== mesB) return mesA - mesB;
@@ -186,6 +195,9 @@ export default function RegistrosCuidadosCriticosMedicoPage() {
   const [periodo, setPeriodo] = useState<PeriodoFiltro>(filtrosIniciales.periodo ?? "mes");
   const [cierre, setCierre] = useState<CierreFiltro>(filtrosIniciales.cierre ?? "todos");
   const [mes, setMes] = useState(filtrosIniciales.mes ?? MESES[new Date().getMonth()]);
+  // null = el año sigue al mes elegido. No se guarda: se deduce al volver a abrir.
+  const [anioElegido, setAnioElegido] = useState<FiltroAnio | null>(null);
+  const anio: FiltroAnio = anioElegido ?? (mes === TODOS_LOS_MESES ? "todos" : anioMasRecienteDelMes(MESES.indexOf(mes)));
   const [desde, setDesde] = useState(filtrosIniciales.desde ?? "");
   const [hasta, setHasta] = useState(filtrosIniciales.hasta ?? "");
   const [busqueda, setBusqueda] = useState(filtrosIniciales.busqueda ?? "");
@@ -249,13 +261,14 @@ export default function RegistrosCuidadosCriticosMedicoPage() {
     return fichas.filter(ficha => {
       if (servicio !== "todos" && !servicioCoincideCuidadosCriticos(ficha.servicio, servicio)) return false;
       if (periodo === "mes" && mes !== TODOS_LOS_MESES && valorComoTexto(ficha.datos?.mes) !== mes) return false;
+      if (periodo === "mes" && !fichaEnAnio(ficha, anio)) return false;
       if (periodo === "rango" && !enRango(fechaIngresoFicha(ficha), desde, hasta)) return false;
       if (!texto) return true;
       return `${ficha.pacienteExpediente} ${ficha.pacienteNombre} ${ficha.servicio} ${ficha.cama ?? ""}`
         .toLowerCase()
         .includes(texto);
     });
-  }, [busqueda, desde, fichas, hasta, mes, periodo, servicio]);
+  }, [anio, busqueda, desde, fichas, hasta, mes, periodo, servicio]);
 
   const fichasFiltradas = useMemo(() => {
     return fichasBaseFiltradas.filter(ficha => {
@@ -391,6 +404,20 @@ export default function RegistrosCuidadosCriticosMedicoPage() {
               <select value={mes} onChange={event => setMes(event.target.value)} className={inputCls}>
                 <option value={TODOS_LOS_MESES}>TODOS</option>
                 {MESES.map(item => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
+          )}
+
+          {periodo === "mes" && (
+            <label>
+              <span className="mb-1 block text-xs font-semibold text-slate-500">Año</span>
+              <select
+                value={anio}
+                onChange={event => setAnioElegido(event.target.value === "todos" ? "todos" : Number(event.target.value))}
+                className={inputCls}
+              >
+                <option value="todos">TODOS</option>
+                {aniosDeFichas(fichas, anio).map(item => <option key={item} value={item}>{item}</option>)}
               </select>
             </label>
           )}

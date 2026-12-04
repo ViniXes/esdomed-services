@@ -19,7 +19,6 @@ import type { FichaCuidadosCriticos, Paciente } from "@/types";
 const COLLECTION = "fichas_cuidados_criticos";
 const LIMITE_RANGO = 1200;
 const LIMITE_ACTIVAS = 300;
-const LIMITE_CONSULTA_MANUAL = 5000;
 
 interface CacheFichas {
   fichas: FichaCuidadosCriticos[];
@@ -72,18 +71,16 @@ export function queryFichasPorIngreso(desde: string, hasta: string, limite = LIM
   );
 }
 
-export function queryFichasTodas(limite = LIMITE_CONSULTA_MANUAL) {
-  return query(
-    collection(db, COLLECTION),
-    limit(limite),
-  );
+// Sin tope a propósito: con uno, al pasarlo quedaban fichas fuera sin aviso y
+// los totales de los indicadores salían más bajos.
+export function queryFichasTodas() {
+  return query(collection(db, COLLECTION));
 }
 
-export function queryFichasServicios(servicios: string[], limite = LIMITE_CONSULTA_MANUAL) {
+export function queryFichasServicios(servicios: string[]) {
   return query(
     collection(db, COLLECTION),
     where("servicio", "in", serviciosParaConsultaFichas(servicios)),
-    limit(limite),
   );
 }
 
