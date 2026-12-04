@@ -167,7 +167,7 @@ export default function EditorPlanPage() {
   const [quitados, setQuitados] = useState<QuitadoPlanTrabajo[]>([]);
   const [picker, setPicker] = useState<{ filaIdx: number; diaIdx: number } | null>(null);
   const [modalState, setModalState] = useState<{ tipo: "exito"|"error"|"alerta"; titulo: string; mensaje: string } | null>(null);
-  const [confirmState, setConfirmState] = useState<{ tipo: "peligro"|"alerta"; titulo: string; mensaje: string; textoConfirmar: string; onConfirm: () => void; textoCancelar?: string; onCancel?: () => void } | null>(null);
+  const [confirmState, setConfirmState] = useState<{ tipo: "peligro"|"alerta"; titulo: string; mensaje: string; avisos?: string[]; textoConfirmar: string; onConfirm: () => void; textoCancelar?: string; onCancel?: () => void } | null>(null);
   // Sube para volver a cargar el plan desde Firestore (descartar cambios locales).
   const [recarga, setRecarga] = useState(0);
   const dragRef = useRef<{
@@ -782,7 +782,10 @@ export default function EditorPlanPage() {
       setConfirmState({
         tipo: "alerta",
         titulo: "Revisa antes de guardar",
-        mensaje: `${advertencias.join("\n\n")}\n\n¿Deseas guardar el plan de todas formas?`,
+        mensaje: advertencias.length === 1
+          ? "El plan tiene una advertencia. Puedes corregirla o guardarlo de todas formas."
+          : `El plan tiene ${advertencias.length} advertencias. Puedes corregirlas o guardarlo de todas formas.`,
+        avisos: advertencias,
         textoConfirmar: "Guardar igual",
         onConfirm: () => { void ejecutarGuardado(); },
       });
@@ -1562,87 +1565,115 @@ export default function EditorPlanPage() {
 
       {/* Modal Genérico */}
       {modalState && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden transform transition-all animate-in zoom-in-95 duration-200">
-            <div className={`p-4 border-b ${
-              modalState.tipo === "exito" ? "bg-emerald-50 border-emerald-100 dark:bg-emerald-950/30 dark:border-emerald-900/50" : 
-              modalState.tipo === "error" ? "bg-rose-50 border-rose-100 dark:bg-rose-950/30 dark:border-rose-900/50" : 
-              "bg-amber-50 border-amber-100 dark:bg-amber-950/30 dark:border-amber-900/50"
-            }`}>
-              <div className="flex items-center gap-2">
-                {modalState.tipo === "exito" ? <Check className="text-emerald-600 dark:text-emerald-400" size={20} /> :
-                 modalState.tipo === "error" ? <XCircle className="text-rose-600 dark:text-rose-400" size={20} /> :
-                 <AlertTriangle className="text-amber-600 dark:text-amber-400" size={20} />}
-                <h3 className={`font-bold ${
-                  modalState.tipo === "exito" ? "text-emerald-800 dark:text-emerald-500" : 
-                  modalState.tipo === "error" ? "text-rose-800 dark:text-rose-500" : 
-                  "text-amber-800 dark:text-amber-500"
-                }`}>
-                  {modalState.titulo}
-                </h3>
-              </div>
-            </div>
-            <div className="p-5">
-              <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">{modalState.mensaje}</p>
-              <div className="mt-6 flex justify-end">
-                <button
-                  onClick={() => setModalState(null)}
-                  className={`px-4 py-2 text-sm font-bold rounded-xl transition-colors ${
-                    modalState.tipo === "exito" ? "bg-emerald-600 hover:bg-emerald-500 text-white" : 
-                    modalState.tipo === "error" ? "bg-rose-600 hover:bg-rose-500 text-white" : 
-                    "bg-amber-500 hover:bg-amber-400 text-white"
-                  }`}
-                >
-                  Entendido
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <DialogoPlan
+          tono={modalState.tipo === "exito" ? "exito" : modalState.tipo === "error" ? "error" : "alerta"}
+          titulo={modalState.titulo}
+          ancho={modalState.mensaje.length > 260}
+          acciones={
+            <button
+              onClick={() => setModalState(null)}
+              className={`px-4 py-2 text-sm font-bold rounded-xl transition-colors text-white ${
+                modalState.tipo === "exito" ? "bg-emerald-600 hover:bg-emerald-500" :
+                modalState.tipo === "error" ? "bg-rose-600 hover:bg-rose-500" :
+                "bg-amber-500 hover:bg-amber-400"
+              }`}
+            >
+              Entendido
+            </button>
+          }
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">{modalState.mensaje}</p>
+        </DialogoPlan>
       )}
 
       {/* Modal de Confirmación */}
       {confirmState && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-slate-950/80 backdrop-blur-sm">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden transform transition-all animate-in zoom-in-95 duration-200">
-            <div className={`p-4 border-b ${
-              confirmState.tipo === "peligro"
-                ? "bg-rose-50 border-rose-100 dark:bg-rose-950/30 dark:border-rose-900/50"
-                : "bg-amber-50 border-amber-100 dark:bg-amber-950/30 dark:border-amber-900/50"
-            }`}>
-              <div className="flex items-center gap-2">
-                {confirmState.tipo === "peligro"
-                  ? <Trash2 className="text-rose-600 dark:text-rose-400" size={20} />
-                  : <AlertTriangle className="text-amber-600 dark:text-amber-400" size={20} />}
-                <h3 className={`font-bold ${
-                  confirmState.tipo === "peligro" ? "text-rose-800 dark:text-rose-500" : "text-amber-800 dark:text-amber-500"
-                }`}>
-                  {confirmState.titulo}
-                </h3>
-              </div>
-            </div>
-            <div className="p-5">
-              <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">{confirmState.mensaje}</p>
-              <div className="mt-6 flex justify-end gap-2">
-                <button
-                  onClick={() => { confirmState.onCancel?.(); setConfirmState(null); }}
-                  className="px-4 py-2 text-sm font-bold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        <DialogoPlan
+          tono={confirmState.tipo === "peligro" ? "peligro" : "alerta"}
+          titulo={confirmState.titulo}
+          ancho={!!confirmState.avisos?.length || confirmState.mensaje.length > 260}
+          acciones={
+            <>
+              <button
+                onClick={() => { confirmState.onCancel?.(); setConfirmState(null); }}
+                className="px-4 py-2 text-sm font-bold rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                {confirmState.textoCancelar ?? "Cancelar"}
+              </button>
+              <button
+                onClick={() => { confirmState.onConfirm(); setConfirmState(null); }}
+                className={`px-4 py-2 text-sm font-bold rounded-xl text-white transition-colors ${
+                  confirmState.tipo === "peligro" ? "bg-rose-600 hover:bg-rose-500" : "bg-amber-500 hover:bg-amber-400"
+                }`}
+              >
+                {confirmState.textoConfirmar}
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">{confirmState.mensaje}</p>
+          {!!confirmState.avisos?.length && (
+            <ul className="mt-4 space-y-2.5">
+              {confirmState.avisos.map((aviso, i) => (
+                <li
+                  key={i}
+                  className="rounded-xl border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 text-[13px] leading-5 text-slate-700 whitespace-pre-line dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-slate-200"
                 >
-                  {confirmState.textoCancelar ?? "Cancelar"}
-                </button>
-                <button
-                  onClick={() => { confirmState.onConfirm(); setConfirmState(null); }}
-                  className={`px-4 py-2 text-sm font-bold rounded-xl text-white transition-colors ${
-                    confirmState.tipo === "peligro" ? "bg-rose-600 hover:bg-rose-500" : "bg-amber-500 hover:bg-amber-400"
-                  }`}
-                >
-                  {confirmState.textoConfirmar}
-                </button>
-              </div>
-            </div>
+                  {aviso}
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogoPlan>
+      )}
+    </div>
+  );
+}
+
+const TONO_DIALOGO = {
+  exito: { franja: "bg-emerald-50 border-emerald-100 dark:bg-emerald-950/30 dark:border-emerald-900/50", titulo: "text-emerald-800 dark:text-emerald-500" },
+  error: { franja: "bg-rose-50 border-rose-100 dark:bg-rose-950/30 dark:border-rose-900/50", titulo: "text-rose-800 dark:text-rose-500" },
+  peligro: { franja: "bg-rose-50 border-rose-100 dark:bg-rose-950/30 dark:border-rose-900/50", titulo: "text-rose-800 dark:text-rose-500" },
+  alerta: { franja: "bg-amber-50 border-amber-100 dark:bg-amber-950/30 dark:border-amber-900/50", titulo: "text-amber-800 dark:text-amber-500" },
+} as const;
+
+/**
+ * Aviso o confirmación del editor. Nunca pasa del alto de la pantalla: el texto
+ * se desplaza por dentro y los botones quedan fijos abajo. Antes crecía con el
+ * mensaje y, con muchas advertencias, "Guardar igual" quedaba fuera de vista.
+ */
+function DialogoPlan({ tono, titulo, ancho, acciones, children }: {
+  tono: keyof typeof TONO_DIALOGO;
+  titulo: string;
+  /** Mensajes largos: cuadro más ancho para que se lean en menos líneas. */
+  ancho: boolean;
+  acciones: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const estilo = TONO_DIALOGO[tono];
+  const Icono = tono === "exito" ? Check : tono === "error" ? XCircle : tono === "peligro" ? Trash2 : AlertTriangle;
+  const colorIcono = tono === "exito"
+    ? "text-emerald-600 dark:text-emerald-400"
+    : tono === "alerta" ? "text-amber-600 dark:text-amber-400" : "text-rose-600 dark:text-rose-400";
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 dark:bg-slate-950/80 backdrop-blur-sm">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={titulo}
+        className={`flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 animate-in zoom-in-95 duration-200 ${ancho ? "max-w-xl" : "max-w-sm"}`}
+      >
+        <div className={`shrink-0 p-4 border-b ${estilo.franja}`}>
+          <div className="flex items-center gap-2">
+            <Icono className={`shrink-0 ${colorIcono}`} size={20} />
+            <h3 className={`font-bold ${estilo.titulo}`}>{titulo}</h3>
           </div>
         </div>
-      )}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+        <div className="flex shrink-0 justify-end gap-2 border-t border-slate-100 px-5 py-4 dark:border-slate-800">
+          {acciones}
+        </div>
+      </div>
     </div>
   );
 }
