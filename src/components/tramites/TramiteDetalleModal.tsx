@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   AlertTriangle, ArrowRight, Ban, CheckCircle2, ExternalLink, FileImage, FileText, MessageSquareText,
-  CalendarRange, Clock, FingerprintPattern, Lock, Paperclip, Pencil, Printer, RefreshCw, Route, X, XCircle,
+  CalendarRange, Clock, FingerprintPattern, Lock, Paperclip, Pencil, Printer, RefreshCw, Route, ShieldAlert,
+  Undo2, X, XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import type { TramitePersonal } from "@/types";
@@ -27,8 +28,20 @@ export interface ResolucionTramite {
   comentario: string;
   onComentario: (comentario: string) => void;
   advertencias: ConflictoPermisoGrupo[];
+  /** Permisos ya aprobados del mismo grupo y día: la regla pide rechazar, salvo excepción. */
   conflictos: ConflictoPermisoGrupo[];
   revisando: boolean;
+  /** Aprobar pese al choque, con justificación obligatoria. */
+  excepcion: {
+    abierta: boolean;
+    justificacion: string;
+    onJustificacion: (texto: string) => void;
+    onAbrir: () => void;
+    onQuitar: () => void;
+  };
+  onRechazarPorRegla: () => void;
+  /** Por qué no se resolvió al presionar el botón (se muestra junto a él). */
+  error: string | null;
   saving: boolean;
   onSubmit: (e: FormEvent) => void;
 }
@@ -47,6 +60,14 @@ export interface AnulacionProps {
   error: string | null;
   /** Devuelve true si se anuló. */
   onAnular: (motivo: string) => Promise<boolean>;
+}
+
+/** Quien puede resolver el trámite: deshace un rechazo hecho por error (vuelve a Pendientes). */
+export interface ReaperturaProps {
+  guardando: boolean;
+  error: string | null;
+  /** Devuelve true si volvió a revisión. */
+  onReabrir: (motivo: string) => Promise<boolean>;
 }
 
 const MIN_JUSTIFICACION = 10;
@@ -267,6 +288,75 @@ function AnularPermiso({ t, anulacion }: { t: TramitePersonal; anulacion: Anulac
   );
 }
 
+function DeshacerRechazo({ reapertura }: { reapertura: ReaperturaProps }) {
+  const [abierto, setAbierto] = useState(false);
+  const [motivo, setMotivo] = useState("");
+  const motivoLimpio = motivo.trim();
+  const valido = motivoLimpio.length >= MIN_JUSTIFICACION;
+
+  if (!abierto) {
+    return (
+      <button
+        type="button"
+        onClick={() => setAbierto(true)}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        <Undo2 size={13} /> Deshacer rechazo
+      </button>
+    );
+  }
+
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!valido || reapertura.guardando) return;
+    await reapertura.onReabrir(motivoLimpio);
+  };
+
+  return (
+    <form onSubmit={enviar} className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+      <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
+        Úsalo si el rechazo fue un error. El trámite vuelve a Pendientes y lo resuelves otra vez; el rechazo y este motivo quedan en su historial.
+      </p>
+      <div>
+        <label htmlFor="reapertura-motivo" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+          Motivo <span className="font-normal text-rose-500">(obligatorio)</span>
+        </label>
+        <textarea
+          id="reapertura-motivo"
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          rows={3}
+          autoFocus
+          placeholder="Ej: Se rechazó por error; se iba a aprobar como excepción."
+          className="w-full resize-none rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+        />
+      </div>
+      {reapertura.error && (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300">{reapertura.error}</p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => { setAbierto(false); setMotivo(""); }}
+          disabled={reapertura.guardando}
+          className="rounded-xl px-3 py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          Cancelar
+        </button>
+        <button
+          type="submit"
+          disabled={!valido || reapertura.guardando}
+          className="inline-flex min-w-[8rem] items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {reapertura.guardando
+            ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+            : "Volver a revisión"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 const fechaHora = (d: Date) =>
   d.toLocaleString("es-SV", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -312,7 +402,7 @@ const PUNTO: Record<Paso["tono"], string> = {
   gris: "bg-slate-400 ring-slate-100 dark:bg-slate-500 dark:ring-slate-800",
 };
 
-/** Recorrido del trámite: presentado → (rechazo previo y reenvío) → revisión o resolución. */
+/** Recorrido del trámite: presentado → (rechazos deshechos) → (rechazo previo y reenvío) → revisión o resolución. */
 function pasosDe(t: TramitePersonal): Paso[] {
   const creado = toDate(t.creadoEn);
   const revisado = toDate(t.revisadoEn);
@@ -320,10 +410,17 @@ function pasosDe(t: TramitePersonal): Paso[] {
   const pasos: Paso[] = [
     { titulo: faltaRecibidoRrhh(t) ? "Hoja impresa" : t.estado === "subido" ? "Subido" : "Presentado", detalle: creado ? fechaHora(creado) : undefined, por: t.empleadoNombre, tono: "azul", hecho: true },
   ];
+  // Deshacer un rechazo borra la revisión del trámite: la vigente es siempre posterior.
+  for (const r of t.reaperturas ?? []) {
+    const rechazadoEn = toDate(r.rechazo.en);
+    const reabierto = toDate(r.en);
+    pasos.push({ titulo: "Rechazado", detalle: rechazadoEn ? fechaHora(rechazadoEn) : undefined, por: r.rechazo.porNombre, tono: "rose", hecho: true });
+    pasos.push({ titulo: "Rechazo deshecho", detalle: reabierto ? fechaHora(reabierto) : undefined, por: r.porNombre, tono: "azul", hecho: true });
+  }
   if (t.estado === "aprobado" || t.estado === "rechazado" || t.estado === "anulado") {
     const rechazado = t.estado === "rechazado";
     pasos.push({
-      titulo: rechazado ? "Rechazado" : "Aprobado",
+      titulo: rechazado ? "Rechazado" : t.excepcionCupo ? "Aprobado con excepción" : "Aprobado",
       detalle: revisado ? fechaHora(revisado) : undefined,
       por: t.revisadoPorNombre,
       tono: rechazado ? "rose" : "verde",
@@ -434,6 +531,163 @@ function AnulacionRegistrada({ t }: { t: TramitePersonal }) {
   );
 }
 
+function ExcepcionRegistrada({ t }: { t: TramitePersonal }) {
+  const ex = t.excepcionCupo;
+  if (!ex) return null;
+  const en = toDate(ex.en);
+  return (
+    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/60 dark:bg-amber-950/20">
+      <div className="flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700 dark:bg-amber-900/60 dark:text-amber-300">
+          <ShieldAlert size={18} strokeWidth={2.25} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">
+            Excepción a la regla de un permiso por grupo y día
+            {ex.porNombre && <span className="font-normal"> · {ex.porNombre}</span>}
+          </p>
+          {en && <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{fechaHora(en)}</p>}
+          <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-slate-800 dark:text-slate-100">{ex.justificacion}</p>
+          {ex.choques.length > 0 && (
+            <>
+              <p className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">Ese día el grupo ya tenía</p>
+              <ul className="mt-1 space-y-0.5 text-xs text-amber-900 dark:text-amber-100">
+                {ex.choques.map((c) => (
+                  <li key={`${c.fecha}-${c.grupo}-${c.empleadoNombre}`}>{fechaLegible(c.fecha)} · {c.grupo} · {c.empleadoNombre}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReaperturasRegistradas({ t }: { t: TramitePersonal }) {
+  return (
+    <ul className="space-y-3">
+      {(t.reaperturas ?? []).map((r, i) => {
+        const rechazadoEn = toDate(r.rechazo.en);
+        const reabierto = toDate(r.en);
+        return (
+          <li key={i} className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-rose-700 dark:text-rose-300">Rechazado</span>
+              {r.rechazo.porNombre && <> por {r.rechazo.porNombre}</>}
+              {rechazadoEn && <span className="tabular-nums"> · {fechaHora(rechazadoEn)}</span>}
+            </p>
+            {r.rechazo.comentario && (
+              <p className="mt-1 whitespace-pre-line text-xs leading-5 text-slate-500 line-through decoration-slate-300 dark:text-slate-400 dark:decoration-slate-600">{r.rechazo.comentario}</p>
+            )}
+            <p className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <Undo2 size={14} className="shrink-0 text-cyan-700 dark:text-cyan-300" />
+              Rechazo deshecho
+              {r.porNombre && <span className="font-normal"> por {r.porNombre}</span>}
+            </p>
+            {reabierto && <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">{fechaHora(reabierto)}</p>}
+            <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-slate-800 dark:text-slate-100">{r.motivo}</p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/**
+ * El permiso choca con otro ya aprobado del mismo grupo y día. La regla pide
+ * rechazarlo, pero el admin decide: rechazar por la regla o aprobar como
+ * excepción, con justificación. Nada se resuelve solo.
+ */
+function ChoqueConLaRegla({ resolucion }: { resolucion: ResolucionTramite }) {
+  const { conflictos, excepcion, accion } = resolucion;
+  const ref = useRef<HTMLDivElement>(null);
+  const conExcepcion = accion === "aprobado" && excepcion.abierta;
+  const largo = excepcion.justificacion.trim().length;
+
+  // El aviso aparece al presionar Aprobar, al pie de la ficha: se trae a la vista.
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, []);
+
+  return (
+    <div ref={ref} className="space-y-3">
+      <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-100">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle size={17} className="mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">Choca con la regla de un permiso por grupo y día</p>
+            <p className="mt-1 text-xs leading-5 opacity-90">
+              Ya hay un permiso personal aprobado para el mismo grupo operativo en esa fecha. Puedes rechazarlo por la regla o aprobarlo como excepción, con justificación.
+            </p>
+            <ul className="mt-2 space-y-1 text-xs font-medium">
+              {conflictos.map((c) => (
+                <li key={`${c.fecha}-${c.grupo}-${c.empleadoNombre}`}>{fechaLegible(c.fecha)} · {c.grupo} · {c.empleadoNombre}</li>
+              ))}
+            </ul>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={excepcion.onAbrir}
+                aria-pressed={conExcepcion}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  conExcepcion
+                    ? "bg-amber-500 text-white dark:bg-amber-600"
+                    : "border border-amber-300 bg-white text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-950/40"
+                }`}
+              >
+                <ShieldAlert size={13} /> Hacer excepción
+              </button>
+              <button
+                type="button"
+                onClick={resolucion.onRechazarPorRegla}
+                aria-pressed={accion === "rechazado"}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  accion === "rechazado"
+                    ? "bg-rose-600 text-white"
+                    : "border border-rose-300 bg-white text-rose-700 hover:bg-rose-100/60 dark:border-rose-800 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+                }`}
+              >
+                <XCircle size={13} /> Rechazar por la regla
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {conExcepcion && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-800/60 dark:bg-amber-950/30">
+          <label htmlFor="excepcion-justificacion" className="mb-1.5 block text-xs font-semibold text-amber-900 dark:text-amber-100">
+            Justificación de la excepción <span className="font-normal text-rose-500">(obligatoria)</span>
+          </label>
+          <textarea
+            id="excepcion-justificacion"
+            value={excepcion.justificacion}
+            onChange={(e) => excepcion.onJustificacion(e.target.value)}
+            rows={3}
+            autoFocus
+            placeholder="Ej: El grupo queda cubierto ese día; se coordinó con la jefatura."
+            className="w-full resize-none rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-amber-800 dark:bg-slate-950 dark:text-slate-100"
+          />
+          <div className="mt-1.5 flex flex-wrap items-start justify-between gap-2">
+            <p className="text-[11px] leading-4 text-amber-800 dark:text-amber-300">
+              Queda en el trámite con tu nombre y la fecha. El permiso se aprueba y se marca en el plan como cualquier otro.
+              {largo > 0 && largo < MIN_JUSTIFICACION && ` Faltan ${MIN_JUSTIFICACION - largo} caracteres.`}
+            </p>
+            <button
+              type="button"
+              onClick={excepcion.onQuitar}
+              className="shrink-0 text-[11px] font-semibold text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
+            >
+              Quitar excepción
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AvisoPermisos({ tono, titulo, texto, items }: { tono: "ambar" | "rose"; titulo: string; texto: string; items: ConflictoPermisoGrupo[] }) {
   const cls = tono === "ambar"
     ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-100"
@@ -459,7 +713,7 @@ function AvisoPermisos({ tono, titulo, texto, items }: { tono: "ambar" | "rose";
 const esImagen = (nombre: string) => /\.(png|jpe?g|webp|gif|heic)$/i.test(nombre);
 
 export function TramiteDetalleModal({
-  tramite: t, onClose, resolucion, avisoSinResolucion, ajusteHoras, anulacion,
+  tramite: t, onClose, resolucion, avisoSinResolucion, ajusteHoras, anulacion, reapertura,
 }: {
   tramite: TramitePersonal;
   onClose: () => void;
@@ -471,10 +725,13 @@ export function TramiteDetalleModal({
   ajusteHoras?: AjusteHorasProps;
   /** Solo admin, permiso aprobado: permite anularlo si no tiene adjuntos. */
   anulacion?: AnulacionProps;
+  /** Trámite rechazado que quien lo ve puede resolver: permite deshacer el rechazo. */
+  reapertura?: ReaperturaProps;
 }) {
   const tituloId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
-  const saving = (resolucion?.saving ?? false) || (ajusteHoras?.guardando ?? false) || (anulacion?.guardando ?? false);
+  const saving = (resolucion?.saving ?? false) || (ajusteHoras?.guardando ?? false) || (anulacion?.guardando ?? false)
+    || (reapertura?.guardando ?? false);
   const { codigo, nombre } = partesCategoria(t.categoria);
   const creado = toDate(t.creadoEn);
   const inicio = toDate(t.fechaInicio);
@@ -681,7 +938,15 @@ export function TramiteDetalleModal({
                 <Seccion titulo={rechazoPrevio ? "Respuesta anterior" : "Respuesta de administración"} icon={MessageSquareText}>
                   {t.estado === "anulado" && <AnulacionRegistrada t={t} />}
                   {(t.estado !== "anulado" || t.comentariosRevision) && <RespuestaAdministracion t={t} anterior={rechazoPrevio} />}
+                  {(t.estado === "aprobado" || t.estado === "anulado") && <ExcepcionRegistrada t={t} />}
                   {anulacion && <AnularPermiso t={t} anulacion={anulacion} />}
+                  {reapertura && <DeshacerRechazo reapertura={reapertura} />}
+                </Seccion>
+              )}
+
+              {!!t.reaperturas?.length && (
+                <Seccion titulo={t.reaperturas.length === 1 ? "Rechazo deshecho" : "Rechazos deshechos"} icon={Undo2}>
+                  <ReaperturasRegistradas t={t} />
                 </Seccion>
               )}
             </div>
@@ -712,7 +977,7 @@ export function TramiteDetalleModal({
                 <AvisoPermisos
                   tono="ambar"
                   titulo="Hay otra solicitud pendiente para el mismo grupo y fecha"
-                  texto="Puedes decidir cuál priorizar; al aprobar una, la otra ya no podrá aprobarse para esa fecha."
+                  texto="Puedes decidir cuál priorizar; al aprobar una, la otra solo podrá aprobarse como excepción, con justificación."
                   items={resolucion.advertencias}
                 />
               )}
@@ -737,14 +1002,7 @@ export function TramiteDetalleModal({
                 ))}
               </div>
 
-              {resolucion.conflictos.length > 0 && (
-                <AvisoPermisos
-                  tono="rose"
-                  titulo="No se puede aprobar este permiso personal"
-                  texto="Ya hay un permiso personal aprobado para el mismo grupo operativo en esa fecha. La regla no aplica al personal administrativo."
-                  items={resolucion.conflictos}
-                />
-              )}
+              {resolucion.conflictos.length > 0 && <ChoqueConLaRegla resolucion={resolucion} />}
 
               <div>
                 <label htmlFor="respuesta-tramite" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -763,27 +1021,36 @@ export function TramiteDetalleModal({
         </div>
 
         {resolucion && (
-          <footer className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4 sm:px-6 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="form-resolucion-tramite"
-              disabled={saving}
-              className={`inline-flex min-w-[10rem] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
-                resolucion.accion === "aprobado" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-rose-600 hover:bg-rose-500"
-              }`}
-            >
-              {saving
-                ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                : resolucion.accion === "aprobado" ? "Aprobar trámite" : "Rechazar trámite"}
-            </button>
+          <footer className="border-t border-slate-100 px-5 py-4 sm:px-6 dark:border-slate-800">
+            {resolucion.error && (
+              <p role="alert" className="mb-3 flex items-start gap-1.5 text-xs font-medium leading-5 text-rose-700 dark:text-rose-300">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden /> {resolucion.error}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={saving}
+                className="rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="form-resolucion-tramite"
+                disabled={saving}
+                className={`inline-flex min-w-[10rem] items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                  resolucion.accion === "aprobado" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-rose-600 hover:bg-rose-500"
+                }`}
+              >
+                {saving
+                  ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  : resolucion.accion === "rechazado"
+                    ? "Rechazar trámite"
+                    : resolucion.conflictos.length > 0 && resolucion.excepcion.abierta ? "Aprobar con excepción" : "Aprobar trámite"}
+              </button>
+            </div>
           </footer>
         )}
       </div>

@@ -56,6 +56,16 @@ export type ConflictoPermisoGrupo = {
   empleadoNombre: string;
 };
 
+export const mismoConflicto = (a: ConflictoPermisoGrupo, b: ConflictoPermisoGrupo) =>
+  a.fecha === b.fecha && a.grupo === b.grupo && a.empleadoNombre === b.empleadoNombre;
+
+/** Lo mínimo que se pide al justificar una excepción o deshacer un rechazo. */
+export const MIN_JUSTIFICACION_TRAMITE = 10;
+
+/** Respuesta al empleado cuando el admin decide rechazar por la regla de uno por grupo y día. */
+export const textoRechazoPorCupo = (c: ConflictoPermisoGrupo) =>
+  `No procede: ya hay un permiso personal aprobado para ${c.empleadoNombre} del ${c.grupo} el ${fechaLegible(c.fecha)}. Por acuerdo del personal operativo, solo puede aprobarse un permiso personal por grupo y día.`;
+
 /** Lista de adjuntos, compatible con el campo legado de un solo archivo. */
 export const docsDeTramite = (t: TramitePersonal): { url: string; nombre: string }[] =>
   t.documentos?.length

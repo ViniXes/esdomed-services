@@ -1825,6 +1825,27 @@ export interface AjusteHorasTramite {
   en: Date;
 }
 
+// Excepción a la regla de un permiso personal por grupo operativo y día: el
+// admin aprueba aunque el grupo ya tenga otro permiso aprobado esa fecha, con
+// justificación obligatoria. Guarda contra qué permisos chocaba.
+export interface ExcepcionCupoPermiso {
+  justificacion: string;
+  choques: { fecha: string; grupo: string; empleadoNombre: string }[];
+  porId: string;
+  porNombre: string;
+  en: Date;
+}
+
+// Un trámite rechazado por error que vuelve a revisión (lo hace quien puede
+// resolverlo). Guarda el rechazo que deshace, porque el trámite lo pierde.
+export interface ReaperturaTramite {
+  motivo: string;
+  porId: string;
+  porNombre: string;
+  en: Date;
+  rechazo: { porNombre?: string; en?: Date; comentario?: string };
+}
+
 export interface TramitePersonal {
   id?: string;
   categoria: CategoriaTramitePersonal;
@@ -1863,6 +1884,12 @@ export interface TramitePersonal {
 
   // Ajustes de horas hechos por el admin (más antiguo primero)
   ajustesHoras?: AjusteHorasTramite[];
+
+  // Aprobado como excepción a la regla de un permiso por grupo y día
+  excepcionCupo?: ExcepcionCupoPermiso;
+
+  // Rechazos deshechos (más antiguo primero)
+  reaperturas?: ReaperturaTramite[];
 
   // Anulación: el empleado no tomó un permiso ya aprobado. Solo el admin, y solo sin adjuntos.
   anuladoPorId?: string;
