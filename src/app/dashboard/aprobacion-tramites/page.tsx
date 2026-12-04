@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { collection, query, orderBy, getDocs, getDoc, doc, updateDoc, runTransaction, Timestamp, limit, where, type QueryConstraint } from "@/lib/firestoreMeter";
+import { collection, query, orderBy, getDocs, getDoc, doc, updateDoc, runTransaction, Timestamp, limit, where, deleteField, type QueryConstraint } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
@@ -9,7 +9,10 @@ import {
   AlertTriangle, CalendarCheck, CheckCircle2, ChevronRight, Inbox, List, MessageSquareText,
   Paperclip, RefreshCw, Search, X,
 } from "lucide-react";
-import type { AjusteHorasTramite, FilaPlanTrabajo, PlanTrabajo, TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal } from "@/types";
+import type {
+  AjusteHorasTramite, ExcepcionCupoPermiso, FilaPlanTrabajo, PlanTrabajo, ReaperturaTramite, TramitePersonal,
+  CategoriaTramitePersonal, EstadoTramitePersonal,
+} from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { esAdministrativoPlan } from "@/lib/esdomed/catalogo-plan";
 import {
@@ -26,8 +29,8 @@ import {
 import { getHorario } from "@/lib/esdomed/horarios";
 import { labelPeriodo, parsePeriodo } from "@/lib/esdomed/plan";
 import {
-  CATEGORIAS_TRAMITE, ESTADO_TRAMITE_LABEL, docsDeTramite, estadoVisibleTramite, fechaLegible, partesCategoria,
-  type ConflictoPermisoGrupo,
+  CATEGORIAS_TRAMITE, ESTADO_TRAMITE_LABEL, MIN_JUSTIFICACION_TRAMITE, docsDeTramite, estadoVisibleTramite,
+  mismoConflicto, partesCategoria, textoRechazoPorCupo, type ConflictoPermisoGrupo,
 } from "@/lib/tramitesPersonal";
 import { DateField } from "@/components/ui/DateField";
 import { TramiteDetalleModal } from "@/components/tramites/TramiteDetalleModal";
@@ -93,6 +96,12 @@ function GestionTramites() {
   const [conflictosPermiso, setConflictosPermiso] = useState<ConflictoPermisoGrupo[]>([]);
   const [advertenciasPermiso, setAdvertenciasPermiso] = useState<ConflictoPermisoGrupo[]>([]);
   const [revisandoCoincidencias, setRevisandoCoincidencias] = useState(false);
+  // Aprobar aunque el grupo ya tenga otro permiso ese día: solo con justificación.
+  const [excepcionAbierta, setExcepcionAbierta] = useState(false);
+  const [justificacionExcepcion, setJustificacionExcepcion] = useState("");
+  const [errorResolucion, setErrorResolucion] = useState<string | null>(null);
+  const [reabriendo, setReabriendo] = useState(false);
+  const [errorReapertura, setErrorReapertura] = useState<string | null>(null);
   const [ajustando, setAjustando] = useState(false);
   const [errorAjuste, setErrorAjuste] = useState<string | null>(null);
   const [anulando, setAnulando] = useState(false);
@@ -251,9 +260,7 @@ function GestionTramites() {
     });
 
     return coincidencias.filter((coincidencia, indice, lista) =>
-      indice === lista.findIndex((otra) =>
-        otra.fecha === coincidencia.fecha && otra.grupo === coincidencia.grupo && otra.empleadoNombre === coincidencia.empleadoNombre,
-      ),
+      indice === lista.findIndex((otra) => mismoConflicto(otra, coincidencia)),
     );
   };
 
@@ -263,8 +270,12 @@ function GestionTramites() {
     setComentarioAdmin("");
     setConflictosPermiso([]);
     setAdvertenciasPermiso([]);
+    setExcepcionAbierta(false);
+    setJustificacionExcepcion("");
+    setErrorResolucion(null);
     setErrorAjuste(null);
     setErrorAnulacion(null);
+    setErrorReapertura(null);
     if (tramite.estado !== "pendiente" || !esPermisoPersonal(tramite)) return;
 
     setRevisandoCoincidencias(true);
@@ -583,37 +594,82 @@ function GestionTramites() {
     }
   };
 
+  // La regla de un permiso por grupo y día ya no decide sola: muestra el choque y
+  // el admin elige rechazar o aprobar como excepción, con justificación.
+  const rechazarPorRegla = () => {
+    setAccionAdmin("rechazado");
+    setExcepcionAbierta(false);
+    setErrorResolucion(null);
+    const primero = conflictosPermiso[0];
+    if (primero) setComentarioAdmin((actual) => actual.trim() || textoRechazoPorCupo(primero));
+  };
+
+  const abrirExcepcion = () => {
+    setAccionAdmin("aprobado");
+    setExcepcionAbierta(true);
+    setErrorResolucion(null);
+  };
+
+  const cambiarAccion = (accion: "aprobado" | "rechazado") => {
+    setAccionAdmin(accion);
+    setErrorResolucion(null);
+    if (accion === "rechazado") setExcepcionAbierta(false);
+  };
+
   const handleResolver = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!detalle?.id || !user || !profile || !puedeResolver(detalle)) return;
     setSaving(true);
+    setErrorResolucion(null);
     try {
+      const ahora = Timestamp.now();
+      let excepcion: ExcepcionCupoPermiso | null = null;
       if (accionAdmin === "aprobado" && esPermisoPersonal(detalle)) {
         // Se consulta al momento de resolver para no depender de la caché de la
         // bandeja: otro administrador pudo aprobar una solicitud recientemente.
         const conflictos = await buscarCoincidenciasPermiso(detalle, "aprobado");
 
         if (conflictos.length > 0) {
-          const primero = conflictos[0];
+          const nuevos = conflictos.filter((c) => !conflictosPermiso.some((visto) => mismoConflicto(visto, c)));
           setConflictosPermiso(conflictos);
-          setAccionAdmin("rechazado");
-          setComentarioAdmin((actual) => actual.trim() ||
-            `No procede: ya hay un permiso personal aprobado para ${primero.empleadoNombre} del ${primero.grupo} el ${fechaLegible(primero.fecha)}. Por acuerdo del personal operativo, solo puede aprobarse un permiso personal por grupo y día.`,
-          );
-          return;
+          if (!excepcionAbierta) {
+            // Primera vez que aparece el choque: se muestra y no se resuelve nada.
+            if (conflictosPermiso.length > 0) {
+              setErrorResolucion("Este permiso choca con la regla de un permiso por grupo y día: elige «Hacer excepción» o «Rechazar por la regla».");
+            }
+            return;
+          }
+          if (nuevos.length > 0) {
+            setErrorResolucion("Mientras revisabas se aprobó otro permiso del grupo en esas fechas. Revisa la lista y vuelve a aprobar si la excepción sigue en pie.");
+            return;
+          }
+          const justificacion = justificacionExcepcion.trim();
+          if (justificacion.length < MIN_JUSTIFICACION_TRAMITE) {
+            setErrorResolucion(`Escribe por qué se hace la excepción (al menos ${MIN_JUSTIFICACION_TRAMITE} caracteres).`);
+            return;
+          }
+          excepcion = {
+            justificacion,
+            choques: conflictos,
+            porId: user.uid,
+            porNombre: profile.nombre,
+            en: ahora.toDate(),
+          };
         }
       }
 
       const id = detalle.id;
-      const ahora = Timestamp.now();
       const comentario = comentarioAdmin.trim() || undefined;
       await updateDoc(doc(db, "tramites_personal", id), {
         estado: accionAdmin,
         revisadoPorId: user.uid,
         revisadoPorNombre: profile.nombre,
         revisadoEn: ahora,
-        comentariosRevision: comentario,
+        // Sin respuesta se borra el campo: Firestore no acepta undefined, y en un
+        // reenvío así no queda la respuesta del rechazo anterior como la nueva.
+        comentariosRevision: comentario ?? deleteField(),
         actualizadoEn: ahora,
+        ...(excepcion ? { excepcionCupo: { ...excepcion, en: ahora } } : {}),
       });
       // Actualización optimista: sale de pendientes y se parcha en los
       // resultados de búsqueda, sin volver a leer.
@@ -625,6 +681,7 @@ function GestionTramites() {
         revisadoEn: ahora.toDate(),
         comentariosRevision: comentario,
         actualizadoEn: ahora.toDate(),
+        ...(excepcion ? { excepcionCupo: excepcion } : {}),
       };
       setPendientes((prev) => prev.filter((t) => t.id !== id));
       if (cachePendientes) cachePendientes = cachePendientes.filter((t) => t.id !== id);
@@ -632,7 +689,10 @@ function GestionTramites() {
 
       // Permiso personal aprobado → se refleja en el plan de trabajo.
       if (accionAdmin === "aprobado" && esPermisoPersonal(detalle)) {
-        setResultadoPlan(await reflejarPermisoEnPlan({ ...detalle, estado: "aprobado" }));
+        const plan = await reflejarPermisoEnPlan({ ...detalle, estado: "aprobado" });
+        setResultadoPlan(excepcion
+          ? { ...plan, lineas: [`Aprobado como excepción a la regla de un permiso por grupo y día.`, ...plan.lineas] }
+          : plan);
       }
 
       cerrarDetalle();
@@ -642,6 +702,73 @@ function GestionTramites() {
       setErrorMsg("No se pudo guardar la resolución. Por favor intenta de nuevo.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Un rechazo hecho por error se deshace: el trámite vuelve a Pendientes y se
+  // resuelve otra vez. Lo puede hacer quien podía resolverlo. Se comprueba en
+  // transacción que siga rechazado (el empleado pudo reenviarlo mientras tanto).
+  const reabrirTramite = async (motivo: string): Promise<boolean> => {
+    if (!detalle?.id || !user || !profile || !puedeResolver(detalle)) return false;
+    const id = detalle.id;
+    setReabriendo(true);
+    setErrorReapertura(null);
+    try {
+      const ahora = Timestamp.now();
+      let nuevo!: TramitePersonal;
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, "tramites_personal", id);
+        const snap = await tx.get(ref);
+        if (!snap.exists()) throw new Error("El trámite ya no existe.");
+        const actual = { id, ...snap.data() } as TramitePersonal;
+        if (actual.estado !== "rechazado") {
+          throw new Error("Este trámite ya no está rechazado: el empleado pudo haberlo reenviado. Cierra la ficha y búscalo de nuevo.");
+        }
+        const revisado = toDate(actual.revisadoEn);
+        const rechazo: ReaperturaTramite["rechazo"] = {
+          ...(actual.revisadoPorNombre ? { porNombre: actual.revisadoPorNombre } : {}),
+          ...(revisado ? { en: revisado } : {}),
+          ...(actual.comentariosRevision ? { comentario: actual.comentariosRevision } : {}),
+        };
+        const reapertura: ReaperturaTramite = { motivo, porId: user.uid, porNombre: profile.nombre, en: ahora.toDate(), rechazo };
+        const reaperturas = [...(actual.reaperturas ?? []), reapertura];
+        // La revisión se borra: el rechazo vive ahora en la reapertura, y así el
+        // trámite no se lee como "rechazado y reenviado por el empleado".
+        tx.update(ref, {
+          estado: "pendiente",
+          reaperturas,
+          revisadoPorId: deleteField(),
+          revisadoPorNombre: deleteField(),
+          revisadoEn: deleteField(),
+          comentariosRevision: deleteField(),
+          actualizadoEn: ahora,
+        });
+        nuevo = {
+          ...actual,
+          estado: "pendiente",
+          reaperturas,
+          revisadoPorId: undefined,
+          revisadoPorNombre: undefined,
+          revisadoEn: undefined,
+          comentariosRevision: undefined,
+          actualizadoEn: ahora.toDate(),
+        };
+      });
+
+      setPendientes((prev) => [nuevo, ...prev.filter((t) => t.id !== id)].sort(porCreadoDesc));
+      if (cachePendientes) cachePendientes = [nuevo, ...cachePendientes.filter((t) => t.id !== id)].sort(porCreadoDesc);
+      setResultados((prev) => prev?.map((t) => (t.id === id ? nuevo : t)) ?? prev);
+      // La ficha sigue abierta, ya con el formulario de resolución.
+      abrirDetalle(nuevo);
+      return true;
+    } catch (err) {
+      console.error("No se pudo deshacer el rechazo", err);
+      setErrorReapertura(err instanceof Error && !("code" in err)
+        ? err.message
+        : "No se pudo deshacer el rechazo. Intenta de nuevo.");
+      return false;
+    } finally {
+      setReabriendo(false);
     }
   };
 
@@ -809,6 +936,11 @@ function GestionTramites() {
               ? { guardando: anulando, error: errorAnulacion, onAnular: anularPermiso }
               : undefined
           }
+          reapertura={
+            detalle.estado === "rechazado" && puedeResolver(detalle)
+              ? { guardando: reabriendo, error: errorReapertura, onReabrir: reabrirTramite }
+              : undefined
+          }
           avisoSinResolucion={
             detalle.estado === "pendiente" && !puedeResolver(detalle)
               ? "Los permisos personales los aprueba o rechaza solo el administrador."
@@ -816,12 +948,21 @@ function GestionTramites() {
           }
           resolucion={detalle.estado === "pendiente" && puedeResolver(detalle) ? {
             accion: accionAdmin,
-            onAccion: setAccionAdmin,
+            onAccion: cambiarAccion,
             comentario: comentarioAdmin,
             onComentario: setComentarioAdmin,
             advertencias: advertenciasPermiso,
             conflictos: conflictosPermiso,
             revisando: revisandoCoincidencias,
+            excepcion: {
+              abierta: excepcionAbierta,
+              justificacion: justificacionExcepcion,
+              onJustificacion: (texto) => { setJustificacionExcepcion(texto); setErrorResolucion(null); },
+              onAbrir: abrirExcepcion,
+              onQuitar: () => { setExcepcionAbierta(false); setErrorResolucion(null); },
+            },
+            onRechazarPorRegla: rechazarPorRegla,
+            error: errorResolucion,
             saving,
             onSubmit: handleResolver,
           } : undefined}
@@ -973,6 +1114,14 @@ function TablaTramites({ items, onAbrir, puedeResolver }: {
                   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ring-1 ${estado.pill}`}>
                     {estado.label}
                   </span>
+                  {t.excepcionCupo && (t.estado === "aprobado" || t.estado === "anulado") && (
+                    <span
+                      title="Aprobado como excepción a la regla de un permiso por grupo y día"
+                      className="ml-1.5 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-900"
+                    >
+                      Excepción
+                    </span>
+                  )}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 align-top">
                   <div className="flex items-center justify-end gap-3">
