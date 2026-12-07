@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarClock, CalendarDays, ArrowRight, Clock, UsersRound } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarSearch, ArrowRight, Clock, UsersRound } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { labelPeriodo, PERIODO_ACTUAL } from "@/lib/esdomed/plan";
 import { MisVacacionesInicio } from "@/components/esdomed/MisVacacionesInicio";
@@ -55,6 +55,22 @@ export default function EsdomedHorariosInicio() {
           </p>
           <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#1c1e4d] dark:text-[#c9a892]">
             Ver mi grupo <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+          </span>
+        </Link>
+
+        <Link prefetch={false}
+          href="/esdomed-horarios/por-dia"
+          className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 transition-all hover:border-blue-300 dark:hover:border-[#c9a892]/50 hover:shadow-lg hover:shadow-blue-100/50 dark:hover:shadow-none"
+        >
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#1c1e4d] dark:bg-[var(--color-institutional-navy)] dark:text-[#c9a892]">
+            <CalendarSearch size={22} />
+          </div>
+          <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">Personal por día</h2>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Elige un día y mira quién viene de cada grupo, a qué hora y quién tiene permiso.
+          </p>
+          <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#1c1e4d] dark:text-[#c9a892]">
+            Elegir un día <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
           </span>
         </Link>
 

@@ -152,6 +152,15 @@ Los permisos personales con goce (A.1), sin goce (A.2) y el **compensatorio (A.4
 
 El admin arma una vez al año la programación de vacaciones del personal operativo en `/esdomed-horarios/vacaciones` (colección `vacaciones_programadas/{año}`, importable desde el Excel de la jefatura). Reglas: 15 días exactos dentro del mes (1ra quincena 1–15, 2da 16–30; nunca cruza de mes), máximo 2 por quincena, bloqueadas la 2da de febrero, Semana Santa (calculada con `domingoPascua`), la 1ra de agosto y la 2da de diciembre. El editor del mes la pinta como VAC al abrir (mismo patrón idempotente que los permisos: registro en `fila.vacaciones` con el turno que había, para devolverlo si la vacación se mueve) y al guardar la programación se propaga a los planes ya guardados de meses no terminados; los meses pasados no se tocan. "Copiar mes anterior" nunca copia VAC. Lógica en `src/lib/esdomed/vacaciones.ts`.
 
+### Personal por día (Mi horario)
+
+`/esdomed-horarios/por-dia` ("Personal por día" en el menú de Mi horario; pedido del usuario, 2026-12-07): se elige un día y se ve quién entra a turno y a qué hora (barra de 24 h), quién no viene (permiso, vacaciones, incapacidad…, con el turno que tenía) y quién descansa, más un Excel de lo que se está viendo. Dos vistas: **Por grupo** (una tarjeta por grupo, con filtro) y **Lista** (todos juntos por hora de entrada, cada uno con la etiqueta de su grupo). Fecha y vista van en la dirección (`?fecha=YYYY-MM-DD&vista=lista`; sin fecha es hoy).
+
+- **Solo cuenta a quien entra ese día** (pedido del usuario): quien sale en la mañana de un turno de 24 h o nocturno del día anterior no aparece como de turno; si ese día no tiene turno, sale como descanso. No volver a mostrar "terminan turno anterior" sin que lo pida.
+- Lo ven los mismos que Mi grupo: es el mismo plan visto por día, con el mismo filtro de privacidad (`filasVisiblesPlan`: los permisos de admin y asistente no se le muestran al personal operativo). Solo muestra los permisos ya aprobados, que son los que están en el plan.
+- Lee 1 documento (el plan del mes) y lo recuerda mientras la página sigue abierta.
+- Lógica pura en `src/lib/esdomed/personalPorDia.ts` (cada persona cae en una sola sección y los totales suman el plan; `listaDelDia()` arma la lista); prueba: `node scripts/test-personal-por-dia.mjs`. "Tu equipo" del inicio de ESDOMED enlaza ahí con "Otro día".
+
 ### Jornada del plan — de la persona, no del grupo
 
 En el plan de trabajo, `tipoJornada` (Administrativo/Operativo) decide la meta de horas (`metaHorasAdmin` / `metaHorasOperativas`), la guía de turnos y los días no laborales. Es de la persona: un administrativo destacado en Emergencia, Consulta Externa u otro grupo sigue con jornada y meta administrativas (pedido del usuario, 2026-11-18, caso Boris en Emergencia). Cambiar el grupo no la cambia, salvo elegir el grupo "Administrativo"; se cambia con el selector "Jornada" de la fila. La fila de totales de Emergencia, como la de apoyo diurno y Consulta Externa, cuenta cualquier código (también los MA del administrativo destacado).

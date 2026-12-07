@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarClock, CalendarDays, CalendarPlus, LayoutDashboard, LayoutPanelLeft, Plane, UsersRound } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, CalendarSearch, LayoutDashboard, LayoutPanelLeft, Plane, UsersRound } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Sidebar, type NavItem } from "@/components/Sidebar";
 
@@ -35,6 +35,8 @@ export default function EsdomedHorariosLayout({ children }: { children: React.Re
     { href: "/esdomed-horarios", label: "Inicio", icon: LayoutDashboard, exact: true },
     { href: "/esdomed-horarios/mi-horario", label: "Mi horario", icon: CalendarClock },
     { href: "/esdomed-horarios/mi-grupo", label: "Mi grupo", icon: UsersRound },
+    // Quién viene un día cualquiera, por grupo: lo mismo que Mi grupo, visto por día.
+    { href: "/esdomed-horarios/por-dia", label: "Personal por día", icon: CalendarSearch },
     ...(puedePlanificar
       ? [
           { href: "/esdomed-horarios/planes", label: "Planes de trabajo", icon: CalendarDays },

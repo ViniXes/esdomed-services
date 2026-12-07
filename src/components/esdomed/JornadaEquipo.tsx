@@ -161,6 +161,11 @@ function diaRelativo(fecha: Date, hoy: Date): string {
   return `${DIA_LARGO[fecha.getDay()]} ${fecha.getDate()}`;
 }
 
+function fechaISO(fecha: Date): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${fecha.getFullYear()}-${p(fecha.getMonth() + 1)}-${p(fecha.getDate())}`;
+}
+
 function fechaLarga(fecha: Date): string {
   return `${DIA_LARGO[fecha.getDay()]} ${fecha.getDate()} de ${MES_LARGO[fecha.getMonth()]}`;
 }
@@ -377,13 +382,23 @@ export function EquipoDelDia({ jornada, persona, children }: {
         <h2 id="titulo-equipo" className="text-xs font-semibold uppercase tracking-widest text-slate-500 dark:text-slate-400">
           Tu equipo
         </h2>
-        <Link
-          prefetch={false}
-          href="/esdomed-horarios/mi-grupo"
-          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-600 dark:text-cyan-300 dark:hover:text-cyan-200"
-        >
-          Plan completo <ChevronRight size={14} aria-hidden="true" />
-        </Link>
+        <div className="flex items-center gap-4">
+          {/* Cualquier otro día, con todos los grupos: Personal por día de Mi horario. */}
+          <Link
+            prefetch={false}
+            href={`/esdomed-horarios/por-dia?fecha=${fechaISO(fechaSel)}`}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-600 dark:text-cyan-300 dark:hover:text-cyan-200"
+          >
+            Otro día <ChevronRight size={14} aria-hidden="true" />
+          </Link>
+          <Link
+            prefetch={false}
+            href="/esdomed-horarios/mi-grupo"
+            className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-600 dark:text-cyan-300 dark:hover:text-cyan-200"
+          >
+            Plan completo <ChevronRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
       </div>
 
       <TiraDias
