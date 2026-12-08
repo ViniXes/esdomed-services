@@ -2,9 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Gift, Megaphone, Play, Ribbon, Sparkles, Star, Volume2, VolumeX, WifiOff, X } from "lucide-react";
-import { AnuncioVih } from "@/components/consultaExterna/AnuncioVih";
-import { crearAnuncioVih, esAnuncioVih, VOZ_ANUNCIO_VIH } from "@/lib/consultaExterna/anuncioVih";
+import { Gift, Megaphone, Play, Sparkles, Star, Volume2, VolumeX, WifiOff, X } from "lucide-react";
 import {
   alCambiarVoces,
   anunciarLlamado,
@@ -39,6 +37,7 @@ import {
   destinoDelLlamado,
   destinoEstacion,
   destinoSignosVitales,
+  DESTINO_ELECTROCARDIOGRAMA,
   DESTINO_TRABAJO_SOCIAL,
   MAX_LLAMADOS_PANTALLA,
   quitadoDeLaLista,
@@ -84,7 +83,8 @@ import { hoyLocalISO } from "@/lib/esdomed/expedientesProgramados";
 
 // Datos inventados, solo para el modo de prueba. Cubren los llamados de la
 // estación (a la estación, a un consultorio elegido, solo por nombre) y los
-// mensajes (a signos vitales, a un consultorio, a Trabajo Social y texto libre).
+// mensajes (a signos vitales, a un consultorio, a Trabajo Social, a
+// Electrocardiograma y texto libre).
 type Ejemplo =
   | { expediente?: string; paciente: string; estacionId: EstacionCEId; consultorio?: string }
   | { mensaje: string; destino: string };
@@ -95,6 +95,7 @@ const EJEMPLOS: Ejemplo[] = [
   { mensaje: "Carlos Ernesto Pineda Flores", destino: destinoConsultorioDe("oncologia", "2") },
   { paciente: "José Antonio Martínez de León", estacionId: "cardiologia" },
   { mensaje: "Luis Alberto Gómez Portillo", destino: DESTINO_TRABAJO_SOCIAL },
+  { mensaje: "Sonia Beatriz Ramírez Orellana", destino: DESTINO_ELECTROCARDIOGRAMA },
   { mensaje: "Familiares de Juan Francisco Alvarado Mejía, favor pasar a enfermería", destino: "" },
 ];
 
@@ -328,7 +329,7 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   // tardaría leerse). El tope evita que una voz trabada congele la pantalla.
   const correrTurno = useCallback(
     async (l: LlamadoPantalla, ctrl: AbortController) => {
-      const texto = aplicarPronunciacion(esAnuncioVih(l) ? VOZ_ANUNCIO_VIH : textoLlamado(l), reglasRef.current);
+      const texto = aplicarPronunciacion(textoLlamado(l), reglasRef.current);
       const duracion = duracionLlamadoMs(texto);
       const lectura = hablar.current
         ? enSonido(() => anunciarLlamado(texto, vozRef.current, undefined, ctrl.signal))
@@ -359,8 +360,6 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
       // Si lo cortaron (lo quitaron de la pantalla), quien lo cortó ya siguió con el próximo.
       if (turno.current?.ctrl !== ctrl) return;
       turno.current = null;
-      // La invitación no se queda en grande: vuelve el último llamado.
-      if (esAnuncioVih(l) && principalRef.current?.id === l.id) mostrar(null);
       avanzarRef.current();
     });
   }, [correrTurno, cortarVisita, destellar, mostrar]);
@@ -382,13 +381,7 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
         }
         mostrar(null);
       }
-      // Un llamado real no espera detrás de la invitación del Día del VIH: la corta y se le adelanta.
-      if (nuevos.length > 0 && turno.current && esAnuncioVih(turno.current)) {
-        turno.current.ctrl.abort();
-        turno.current = null;
-      }
       cola.current.push(...nuevos);
-      cola.current = [...cola.current.filter((l) => !esAnuncioVih(l)), ...cola.current.filter(esAnuncioVih)];
       setLlamados(ultimos);
       setEsperando(new Set(cola.current.map((c) => c.id)));
       avanzar();
@@ -445,14 +438,6 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
     visitar(escenaRef.current === "robada" ? "devolucion" : "robo");
   };
 
-  // Modo de prueba: la invitación del Día Mundial del VIH, como si la enviara el speaker.
-  const simularVih = () => {
-    setSonidoListo(true);
-    hablar.current = voz;
-    const nuevo = crearAnuncioVih("Prueba");
-    recibir(agregarLlamado(listaRef.current, nuevo, MAX_LLAMADOS_PANTALLA), [nuevo]);
-  };
-
   // Modo de prueba: Santa o Rodolfo, a pedido.
   const probarInvitado = (quien: InvitadoPantalla) => {
     if (visitaT.current) return; // ya hay una en curso
@@ -489,11 +474,9 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
   };
 
   // Lo que espera turno no se ve todavía, ni en grande ni en "Últimos llamados".
-  // La invitación del Día del VIH solo sale en grande durante su turno: no se
-  // queda en pantalla ni pasa a "Últimos llamados".
   const visibles = llamados.filter((l) => !esperando.has(l.id));
-  const actual = principal ?? visibles.find((l) => !esAnuncioVih(l));
-  const anteriores = visibles.filter((l) => l.id !== actual?.id && !esAnuncioVih(l));
+  const actual = principal ?? visibles[0];
+  const anteriores = visibles.filter((l) => l.id !== actual?.id);
 
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-gradient-to-br from-[#0d2739] via-[#1a4e70] to-[#2b8ca8] text-white">
@@ -522,9 +505,7 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
           }`}
           aria-live="polite"
         >
-          {actual && esAnuncioVih(actual) ? (
-            <AnuncioVih key={actual.id} />
-          ) : actual ? (
+          {actual ? (
             <>
               {/* Sin expediente (llamado manual solo por nombre) no lleva etiqueta; "Turno" es de los llamados viejos por código. */}
               {(actual.expediente || !actual.paciente) && (
@@ -606,12 +587,6 @@ export function PantallaLlamados({ demo = false }: { demo?: boolean }) {
             <button type="button" onClick={simular} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20">
               <Megaphone size={14} aria-hidden="true" />
               Simular llamado
-            </button>
-          )}
-          {demo && (
-            <button type="button" onClick={simularVih} className="inline-flex items-center gap-2 rounded-lg border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-white/20">
-              <Ribbon size={14} aria-hidden="true" />
-              Día Mundial del VIH
             </button>
           )}
           {demo && navidad && (

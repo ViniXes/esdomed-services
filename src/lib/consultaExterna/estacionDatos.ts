@@ -16,7 +16,6 @@ import {
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
 import { COL_CITAS_CE } from "./agendaDatos";
-import { crearAnuncioVih } from "./anuncioVih";
 import {
   agregarLlamado,
   aplicarAccion,
@@ -252,12 +251,6 @@ export async function publicarMensajePantalla(
   const nuevo = crearMensajePantalla({ ...datos, porNombre });
   await cambiarLlamados(fechaISO, (ultimos) => agregarLlamado(ultimos, nuevo));
   return nuevo;
-}
-
-/** Envía a todas las pantallas la invitación del Día Mundial del VIH (ver anuncioVih.ts). */
-export async function publicarAnuncioVih(fechaISO: string, porNombre: string): Promise<void> {
-  const nuevo = crearAnuncioVih(porNombre);
-  await cambiarLlamados(fechaISO, (ultimos) => agregarLlamado(ultimos, nuevo));
 }
 
 /**

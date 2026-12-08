@@ -335,8 +335,9 @@ export function tituloLlamado(l: Pick<LlamadoPantalla, "paciente" | "codigo">): 
 // del día (la carga ESDOMED), se busca por expediente o nombre y el mensaje
 // lleva su expediente; si no, se escribe el texto libre. Después elige a dónde
 // va (obligatorio): la toma de signos vitales, un consultorio o la estación
-// (para despacharlo), siempre con su especialidad, o Trabajo Social. Si no
-// aplica ninguna, se elige "Texto libre" y la pantalla muestra solo el texto.
+// (para despacharlo), siempre con su especialidad, Trabajo Social o
+// Electrocardiograma. Si no aplica ninguna, se elige "Texto libre" y la
+// pantalla muestra solo el texto.
 
 /** Largo máximo del mensaje: con más, ya no se lee de lejos en la TV. */
 export const MAX_MENSAJE_PANTALLA = 80;
@@ -429,12 +430,19 @@ export function destinoConsultorioDe(especialidadId: string, numero: string): st
 export const DESTINO_TRABAJO_SOCIAL = "Trabajo Social";
 
 /**
+ * Electrocardiograma (pedido del usuario, 2026-12-08): como Trabajo Social, un
+ * solo lugar para toda Consulta Externa, sin especialidad.
+ */
+export const DESTINO_ELECTROCARDIOGRAMA = "Electrocardiograma";
+
+/**
  * A dónde va el mensaje (pedido del usuario, 2026-11-18): signos vitales,
- * consultorio, estación o Trabajo Social. Si no aplica ninguna se marca
+ * consultorio, estación, Trabajo Social o Electrocardiograma (desde el
+ * 2026-12-08). Si no aplica ninguna se marca
  * "libre" (solo el texto, sin "Acercarse a"): también hay que elegirlo, para
  * que nadie envíe sin destino por olvido. "" = aún no eligió.
  */
-export type IndicacionMensaje = "" | "signos" | "consultorio" | "estacion" | "trabajo_social" | "libre";
+export type IndicacionMensaje = "" | "signos" | "consultorio" | "estacion" | "trabajo_social" | "electrocardiograma" | "libre";
 
 export interface EleccionDestino {
   indicacion: IndicacionMensaje;
@@ -451,13 +459,15 @@ export function pideEspecialidad(indicacion: IndicacionMensaje): boolean {
 
 /**
  * "Toma de signos vitales de Cardiología", "Consultorio 3 de Cardiología",
- * "Estación Cardiología" o "Trabajo Social"; "" en texto libre o si falta algo.
+ * "Estación Cardiología", "Trabajo Social" o "Electrocardiograma"; "" en texto
+ * libre o si falta algo.
  */
 export function destinoMensaje(e: EleccionDestino): string {
   if (e.indicacion === "signos") return destinoSignosVitales(e.especialidadId);
   if (e.indicacion === "consultorio") return destinoConsultorioDe(e.especialidadId, e.numero);
   if (e.indicacion === "estacion") return destinoEstacionDe(e.especialidadId);
   if (e.indicacion === "trabajo_social") return DESTINO_TRABAJO_SOCIAL;
+  if (e.indicacion === "electrocardiograma") return DESTINO_ELECTROCARDIOGRAMA;
   return "";
 }
 

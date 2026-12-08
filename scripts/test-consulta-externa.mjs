@@ -376,6 +376,9 @@ assert.equal(acceso.veLaPantallaCE(conRol("mensajes_ce")), false, "ni la pantall
   // Trabajo Social no lleva especialidad; "Texto libre" hay que elegirlo y no lleva destino.
   assert.equal(c.pasoPendienteMensaje("Ana López", { ...sin, indicacion: "trabajo_social" }), "");
   assert.equal(c.destinoMensaje({ ...sin, indicacion: "trabajo_social", especialidadId: "oncologia" }), "Trabajo Social");
+  // Electrocardiograma: igual que Trabajo Social, un solo lugar sin especialidad.
+  assert.equal(c.pasoPendienteMensaje("Ana López", { ...sin, indicacion: "electrocardiograma" }), "");
+  assert.equal(c.destinoMensaje({ indicacion: "electrocardiograma", especialidadId: "cardiologia", numero: "3" }), "Electrocardiograma");
   assert.equal(c.pasoPendienteMensaje("Ana López", { ...sin, indicacion: "libre" }), "");
   assert.equal(c.destinoMensaje({ indicacion: "libre", especialidadId: "oncologia", numero: "2" }), "", "texto libre: solo el mensaje");
   assert.equal(c.pasoPendienteMensaje(" ", { ...sin, indicacion: "libre" }), "texto", "texto libre igual pide el texto");
@@ -389,8 +392,9 @@ assert.equal(acceso.veLaPantallaCE(conRol("mensajes_ce")), false, "ni la pantall
   assert.equal(c.pasoPendienteMensaje("Ñ1", completo), "", "una letra con tilde o eñe cuenta");
   assert.equal(c.pasoPendienteMensaje("12", sin), "nombre", "el nombre se pide antes que el destino");
   for (const i of ["signos", "consultorio", "estacion"]) assert.equal(c.pideEspecialidad(i), true, i);
-  for (const i of ["", "trabajo_social", "libre"]) assert.equal(c.pideEspecialidad(i), false, i);
+  for (const i of ["", "trabajo_social", "electrocardiograma", "libre"]) assert.equal(c.pideEspecialidad(i), false, i);
   assert.equal(textoLlamado({ paciente: "Rosa Cruz", destino: c.DESTINO_TRABAJO_SOCIAL }), "Rosa Cruz. Acercarse a trabajo Social.");
+  assert.equal(textoLlamado({ paciente: "Rosa Cruz", destino: c.DESTINO_ELECTROCARDIOGRAMA }), "Rosa Cruz. Acercarse a electrocardiograma.");
   assert.equal(textoLlamado({ paciente: "Rosa Cruz", destino: c.destinoEstacionDe("hematologia") }), "Rosa Cruz. Acercarse a estación Hematología.");
   const m = c.crearMensajePantalla({ texto: "rosa cruz", destino: " Toma de signos vitales de Hematología ", porNombre: "Mensajes CE" }, 1000);
   assert.deepEqual(m, {
