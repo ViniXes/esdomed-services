@@ -10,10 +10,12 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
-import { addDoc, collection, doc, getDoc, getDocs, query, Timestamp, where } from "@/lib/firestoreMeter";
+import { addDoc, collection, getDocs, query, Timestamp, where } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import type { DiaReclamadoMarcacion, InconsistenciasMarcacionPersonal, PlanTrabajo, TramitePersonal } from "@/types";
+import type { DiaReclamadoMarcacion, InconsistenciasMarcacionPersonal, TramitePersonal } from "@/types";
+import { leerPlanes } from "@/lib/esdomed/leerHorario";
+import type { PlanDelMes } from "@/lib/esdomed/miHorario";
 import { esPersonalPlan, filaDeUsuario } from "@/lib/esdomed/plan";
 import { periodoDeFecha } from "@/lib/esdomed/permisos-plan";
 import { datosFormato, fechaFormato, jefeDe, type DatosFormato } from "@/lib/inconsistenciasMarcacion/formato";
@@ -70,15 +72,7 @@ function FormatoVista() {
       const copia = copias.docs.map((d) => d.data() as InconsistenciasMarcacionPersonal).find((c) => c.periodo === periodo);
       const elegidos = (copia?.dias ?? []).filter((d) => fechas.includes(d.fecha)).sort((a, b) => a.fecha.localeCompare(b.fecha));
       const periodos = [...new Set(elegidos.map((d) => periodoDeFecha(d.fecha)))];
-      const planes = Object.fromEntries(
-        await Promise.all(
-          periodos.map((p) =>
-            getDoc(doc(db, "planes_trabajo", p))
-              .then((s) => [p, s.exists() ? ({ id: s.id, ...s.data() } as PlanTrabajo) : null] as const)
-              .catch(() => [p, null] as const),
-          ),
-        ),
-      );
+      const planes: Record<string, PlanDelMes | null> = await leerPlanes(periodos, profile.role).catch(() => ({}));
       if (cancelado) return;
       const filas = elegidos.flatMap((d) => {
         const plan = planes[periodoDeFecha(d.fecha)];

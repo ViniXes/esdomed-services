@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { collection, getDocs, limit, orderBy, query, where } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 import type { PlanTrabajo, VacacionProgramada } from "@/types";
 import { COLOR_GRUPO, esPersonalPlan, labelPeriodo, NOMBRES_MES } from "@/lib/esdomed/plan";
 import { esAdministrativoPlan, normalizarCodigoMarcacion } from "@/lib/esdomed/catalogo-plan";
@@ -61,8 +62,8 @@ function nombreCorto(nombre: string): string {
 
 export default function VacacionesPage() {
   const { profile } = useAuth();
-  // Arman y modifican la programación: admin y asistente administrativo (mismo criterio que firestore.rules).
-  const puedeEditar = profile?.role === "admin" || profile?.role === "asistente_esdomed";
+  // Arma y modifica la programación solo el admin (mismo criterio que firestore.rules).
+  const puedeEditar = gestionaHorarios(profile?.role);
 
   const [anio, setAnio] = useState(ANIO_INICIAL);
   const [personal, setPersonal] = useState<PersonaVacaciones[] | null>(null);
@@ -321,7 +322,7 @@ export default function VacacionesPage() {
 
       {!puedeEditar && (
         <p className="mb-4 flex items-start gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-          <Lock size={13} className="mt-0.5 shrink-0" /> Solo el administrador y el asistente administrativo arman y modifican la programación de vacaciones.
+          <Lock size={13} className="mt-0.5 shrink-0" /> Solo el administrador arma y modifica la programación de vacaciones.
         </p>
       )}
 

@@ -3,7 +3,6 @@ import { db } from "@/lib/firebase";
 import type { FilaPlanTrabajo, PermisoTramitePlan, TramitePersonal } from "@/types";
 import { getHorario } from "@/lib/esdomed/horarios";
 import { toDate } from "@/lib/pacientes/helpers";
-import { normalizarCodigoMarcacion } from "@/lib/esdomed/catalogo-plan";
 
 // Puente entre los trámites de personal (A1/A2/A4, permisos con/sin goce y compensatorio) y el
 // plan de trabajo de ESDOMED. Un permiso APROBADO se refleja como marca "PER"
@@ -279,79 +278,4 @@ export function minutosDeEtiqueta(etiqueta: string): number | null {
   let hora = Number(match[1]) % 12;
   if (match[3].toLowerCase() === "pm") hora += 12;
   return hora * 60 + Number(match[2]);
-}
-
-// ── Privacidad de los permisos del personal de gestión ───────────────────────
-// Pedido del usuario (2026-11-30): los permisos de los admin y del asistente
-// ESDOMED no le interesan al personal operativo (no dependen de ellos para
-// cubrir turnos) y verlos en el plan era cómo se enteraban de quién pidió
-// permiso. El plan se sigue pintando igual (PER en la fila); solo al MOSTRARLO a
-// quien no es admin ni asistente, en las filas de gestión cada día PER vuelve
-// al turno que tenía y se quitan los registros de permiso (también las
-// fracciones). Lo ven igual el admin, el asistente y la propia persona.
-
-const ROLES_GESTION = ["admin", "asistente_esdomed"] as const;
-
-/** Quien ve los permisos de todos en el plan: admin y asistente ESDOMED. */
-export const vePermisosDeGestion = (role?: string | null): boolean =>
-  !!role && (ROLES_GESTION as readonly string[]).includes(role);
-
-export interface PersonalGestion {
-  uids: Set<string>;
-  codigos: Set<string>;
-}
-
-let cacheGestion: Promise<PersonalGestion> | null = null;
-
-/** uid y código de marcación de los admin y asistentes (se lee una vez por sesión). */
-export function cargarPersonalGestion(): Promise<PersonalGestion> {
-  if (!cacheGestion) {
-    cacheGestion = getDocs(query(collection(db, "usuarios"), where("role", "in", [...ROLES_GESTION])))
-      .then((snap) => {
-        const uids = new Set<string>();
-        const codigos = new Set<string>();
-        snap.docs.forEach((d) => {
-          uids.add(d.id);
-          const codigo = normalizarCodigoMarcacion((d.data() as { codigoMarcacion?: string }).codigoMarcacion);
-          if (codigo) codigos.add(codigo);
-        });
-        return { uids, codigos };
-      })
-      .catch((err) => {
-        cacheGestion = null;
-        throw err;
-      });
-  }
-  return cacheGestion;
-}
-
-/** Fila sin los permisos visibles: cada PER completo vuelve al turno que tenía. */
-export function filaSinPermisos(fila: FilaPlanTrabajo): FilaPlanTrabajo {
-  if (!fila.permisos?.length) return fila;
-  const asignaciones = [...fila.asignaciones];
-  for (const p of fila.permisos) {
-    const i = p.dia - 1;
-    if (!p.parcial && (asignaciones[i] ?? "").trim().toUpperCase() === "PER") asignaciones[i] = p.codigoTurno;
-  }
-  return { ...fila, asignaciones, permisos: [] };
-}
-
-/**
- * Filas del plan tal como las ve quien abre la vista: para el personal que no
- * es de gestión, las filas de admin/asistente salen sin sus permisos.
- */
-export function filasVisiblesPlan(
-  filas: FilaPlanTrabajo[],
-  viewer: { uid?: string | null; role?: string | null },
-  gestion: PersonalGestion | null,
-): FilaPlanTrabajo[] {
-  if (vePermisosDeGestion(viewer.role)) return filas;
-  return filas.map((f) => {
-    if (viewer.uid && f.uid === viewer.uid) return f;
-    const esGestion = (f.uid && gestion?.uids.has(f.uid))
-      || (gestion?.codigos.has(normalizarCodigoMarcacion(f.codigoMarcacion)) ?? false);
-    // Sin la lista de gestión (falló la lectura) se ocultan los permisos de
-    // todas las filas ajenas: mejor de más que dejar ver uno de gestión.
-    return esGestion || !gestion ? filaSinPermisos(f) : f;
-  });
 }

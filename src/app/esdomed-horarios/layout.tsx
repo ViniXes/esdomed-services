@@ -5,24 +5,25 @@ import { usePathname, useRouter } from "next/navigation";
 import { CalendarClock, CalendarDays, CalendarPlus, CalendarSearch, LayoutDashboard, LayoutPanelLeft, Plane, UsersRound } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { Sidebar, type NavItem } from "@/components/Sidebar";
+import { gestionaHorarios, tieneHorarioPropio } from "@/lib/accesoHorarios";
 
-// agenda_ce (personal administrativo de Consulta Externa) solo consulta su
-// horario y su grupo, igual que el personal ESDOMED: no edita nada.
-const ROLES_PERMITIDOS = ["esdomed", "asistente_esdomed", "admin", "agenda_ce"];
+// Solo el admin ve los horarios de otras personas (pedido del usuario,
+// 2026-12-09). El personal ESDOMED, el asistente administrativo y agenda_ce
+// (Consulta Externa) tienen Inicio y Mi horario, con lo suyo y nada más; una
+// pantalla nueva aquí queda vetada para ellos hasta que se agregue a esta lista.
+const RUTAS_DE_TODOS = ["/esdomed-horarios", "/esdomed-horarios/mi-horario"];
 
 export default function EsdomedHorariosLayout({ children }: { children: React.ReactNode }) {
   const { profile, loading } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const esAgendaCE = profile?.role === "agenda_ce";
-  const puedePlanificar = profile?.role === "asistente_esdomed" || profile?.role === "admin";
-  // Planes completos y programación de vacaciones: solo admin y asistente.
-  // El resto (personal operativo, agenda_ce) ve su horario y su grupo, donde
-  // los permisos de gestión no se muestran; aquí verían el plan entero.
-  const rutaVetada = !!profile && !puedePlanificar && /^\/esdomed-horarios\/(planes|vacaciones)(\/|$)/.test(pathname ?? "");
+  const puedePlanificar = gestionaHorarios(profile?.role);
+  const rutaVetada = !!profile && (!tieneHorarioPropio(profile.role)
+    || (!puedePlanificar && !RUTAS_DE_TODOS.includes((pathname ?? "").replace(/\/+$/, ""))));
 
   useEffect(() => {
-    if (!loading && (!profile || !ROLES_PERMITIDOS.includes(profile.role))) {
+    if (!loading && (!profile || !tieneHorarioPropio(profile.role))) {
       router.replace("/login");
     } else if (!loading && rutaVetada) {
       router.replace("/esdomed-horarios/mi-horario");
@@ -34,13 +35,12 @@ export default function EsdomedHorariosLayout({ children }: { children: React.Re
   const navItems: NavItem[] = [
     { href: "/esdomed-horarios", label: "Inicio", icon: LayoutDashboard, exact: true },
     { href: "/esdomed-horarios/mi-horario", label: "Mi horario", icon: CalendarClock },
-    { href: "/esdomed-horarios/mi-grupo", label: "Mi grupo", icon: UsersRound },
-    // Quién viene un día cualquiera, por grupo: lo mismo que Mi grupo, visto por día.
-    { href: "/esdomed-horarios/por-dia", label: "Personal por día", icon: CalendarSearch },
     ...(puedePlanificar
       ? [
+          { href: "/esdomed-horarios/mi-grupo", label: "Mi grupo", icon: UsersRound },
+          // Quién viene un día cualquiera, por grupo: lo mismo que Mi grupo, visto por día.
+          { href: "/esdomed-horarios/por-dia", label: "Personal por día", icon: CalendarSearch },
           { href: "/esdomed-horarios/planes", label: "Planes de trabajo", icon: CalendarDays },
-          // La programación la editan el admin y el asistente administrativo.
           { href: "/esdomed-horarios/vacaciones", label: "Vacaciones", icon: Plane },
         ]
       : []),

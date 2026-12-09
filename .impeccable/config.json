@@ -72,6 +72,15 @@
         ],
         "createdAt": "2026-11-18T16:12:00.340Z",
         "reason": "Claude: the gray X of 'Quitar' sits on the white list row; rose-50 bg only appears on hover together with rose-600 text"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/app/dashboard/mis-tramites/page.tsx"
+        ],
+        "createdAt": "2026-12-09T23:12:46.573Z",
+        "reason": "Claude: falso positivo; el gris es del nombre del archivo sobre fondo blanco y el boton azul lleva file:text-white"
       }
     ]
   }

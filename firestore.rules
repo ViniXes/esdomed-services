@@ -947,43 +947,39 @@ service cloud.firestore {
       allow delete: if isRrhh() || isAdmin();
     }
 
-    // Planes de trabajo (horarios mensuales) de ESDOMED. No son datos sensibles
-    // del personal: cualquier miembro de ESDOMED puede consultar su horario; solo
-    // el asistente administrativo y admin pueden crear/editar el plan.
+    // Planes de trabajo (horarios mensuales) de ESDOMED.
     match /planes_trabajo/{periodo} {
-      // agenda_ce (administrativas de Consulta Externa) solo lee su horario.
-      allow read:   if isEsdomed() || isAsistenteEsdomed() || isAdmin() || isAgendaCE();
-      allow create: if isAsistenteEsdomed() || isAdmin();
-      allow update: if isAsistenteEsdomed() || isAdmin();
-      allow delete: if isAdmin();
+      // SOLO el admin (pedido del usuario, 2026-12-09): el documento trae las
+      // filas de todos y una regla no puede filtrar dentro de un arreglo. Los
+      // demás, incluido el asistente, reciben únicamente su fila por
+      // /api/esdomed/mi-horario. No abrir la lectura a otro rol.
+      allow read, write: if isAdmin();
     }
 
     // Programación anual de vacaciones del personal operativo de ESDOMED
-    // (doc id = año). La arman el admin y el asistente administrativo; el
-    // personal la ve en "Mi horario" y el editor del plan la lee para marcar VAC.
+    // (doc id = año). La arma y la lee solo el admin, y el editor del plan la usa
+    // para marcar VAC; el personal recibe sus propias vacaciones por la misma API
+    // de "Mi horario".
     match /vacaciones_programadas/{anio} {
-      allow read:  if isEsdomed() || isAsistenteEsdomed() || isAdmin() || isAgendaCE();
-      allow write: if isAsistenteEsdomed() || isAdmin();
+      allow read, write: if isAdmin();
     }
 
     // Planes de trabajo de las demás ÁREAS del hospital (Terapia Respiratoria,
     // etc.). Doc id = "{areaId}_{YYYY-MM}"; mismo formato que planes_trabajo.
-    // Hoy los gestiona ESDOMED; cuando existan usuarios por área, aquí se les
-    // dará lectura de su propia área (comparando el areaId del documento).
+    // Solo el admin, igual que los planes de ESDOMED. Cuando existan usuarios por
+    // área, cada quien debe recibir solo su fila por una API, no este documento.
     match /planes_trabajo_areas/{docId} {
-      allow read:   if isEsdomed() || isAsistenteEsdomed() || isAdmin();
-      allow create: if isAsistenteEsdomed() || isAdmin();
-      allow update: if isAsistenteEsdomed() || isAdmin();
-      allow delete: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     // ─── Trámites de Personal ─────────────────────────────────────────────────
     // Cada empleado crea y lee SOLO sus propios trámites (son datos personales:
-    // permisos, incapacidades, etc.). Solo el admin y el asistente ESDOMED leen
-    // todos y los resuelven; el personal operativo (rol esdomed) no ve los de
-    // sus compañeros (corregido 2026-11-30: antes isEsdomed() los leía todos).
+    // permisos, incapacidades, etc.). Solo el admin lee todos y los resuelve; el
+    // personal operativo no ve los de sus compañeros (corregido 2026-11-30: antes
+    // isEsdomed() los leía todos) y el asistente administrativo tampoco (pedido
+    // del usuario, 2026-12-09).
     match /tramites_personal/{id} {
-      allow read:   if isAuth() && (resource.data.empleadoId == uid() || isAsistenteEsdomed() || isAdmin());
+      allow read:   if isAuth() && (resource.data.empleadoId == uid() || isAdmin());
       // Además, quien tiene en su perfil la lista `gestionaTramitesDe` (Juan
       // Carlos Miranda por Benjamín Cardoza, 2026-12-01) presenta trámites a
       // nombre de esas personas, firmando `presentadoPor` con su propio uid.
@@ -993,18 +989,15 @@ service cloud.firestore {
           && request.resource.data.empleadoId in get(/databases/$(database)/documents/usuarios/$(uid())).data.get('gestionaTramitesDe', [])
           && request.resource.data.presentadoPor.uid == uid())
       );
-      // Revisores resuelven cualquier trámite. El dueño:
+      // El admin resuelve cualquier trámite. El dueño:
       //  - puede editar el suyo mientras NO esté aprobado (un rechazado se
       //    reenvía volviendo a 'subido'/'pendiente'), sin tocar la revisión;
       //  - a un trámite APROBADO solo puede agregarle documentos (el respaldo
       //    físico llega antes o después del permiso) reclasificando
       //    ordinario/diferido, sin que vuelva a revisión: el estado no cambia.
       //  - Ajustar las horas de un permiso ya presentado (solicitud verbal del
-      //    colaborador) es EXCLUSIVO del admin: ni ESDOMED ni el asistente
-      //    pueden tocar 'horas', 'fechaInicio', 'fechaFin' ni el historial 'ajustesHoras'.
+      //    colaborador) es EXCLUSIVO del admin.
       allow update: if isAdmin()
-        || (isAsistenteEsdomed()
-          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['horas', 'fechaInicio', 'fechaFin', 'ajustesHoras']))
         || (
           isAuth()
           && resource.data.empleadoId == uid()

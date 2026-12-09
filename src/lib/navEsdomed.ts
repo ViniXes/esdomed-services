@@ -13,6 +13,7 @@ import { construirMenu, type SeccionNav } from "@/lib/navRegistro";
 import { esJefeCuidadosCriticos, puedeVerModuloCuidadosCriticos } from "@/lib/accesoCuidadosCriticos";
 import { esPersonalPlan } from "@/lib/esdomed/plan";
 import { entraConsultaExterna } from "@/lib/accesoConsultaExterna";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 import { RUTA_BAJAS_SIS, RUTA_SOLICITUDES_SIS, gestionaSis } from "@/lib/accesoSis";
 
 type Perfil = UserProfile | null | undefined;
@@ -25,8 +26,10 @@ const esdomedOAdmin = (p: Perfil) => esEsdomed(p) || esAdmin(p);
 // SIMMOW: esdomed puntual, asistente administrativo (por si genera un alta con
 // la herramienta) y admin.
 const veSimmow = (p: Perfil) => p?.role === "esdomed" || p?.role === "asistente_esdomed" || esAdmin(p);
-// Aprobación de trámites, configuración y auditoría: superusuario + auxiliar administrativo.
+// Configuración y auditoría: superusuario + auxiliar administrativo.
 const adminOAsistente = (p: Perfil) => esAdmin(p) || p?.role === "asistente_esdomed";
+// Horarios de otras personas y Gestión de trámites: solo el admin, por `lib/accesoHorarios`.
+const veHorariosDeTodos = (p: Perfil) => gestionaHorarios(p?.role);
 // Lo del SIS (solicitudes de usuario y bajas): los mismos dos roles, por `lib/accesoSis`.
 const gestionaElSis = (p: Perfil) => gestionaSis(p?.role);
 // Personal con fila en el plan (ESDOMED, auxiliar, o admin con código de marcación).
@@ -143,7 +146,7 @@ const MENU_ESDOMED: SeccionNav[] = [
     entradas: [
       { href: "/esdomed-horarios/mi-horario", label: "Mi horario", icon: CalendarClock },
       { href: "/dashboard/personal", label: "Personal de trabajo", icon: UsersRound },
-      { href: "/horarios", label: "Horarios por área", icon: CalendarRange },
+      { href: "/horarios", label: "Horarios por área", icon: CalendarRange, visibleSi: veHorariosDeTodos },
       { href: "/dashboard/mis-tramites", label: "Trámites de Personal", icon: ClipboardList },
       // Sus descuentos del reloj marcador, de los meses que el admin publicó.
       { href: "/dashboard/mis-marcaciones", label: "Mis marcaciones", icon: FingerprintPattern, visibleSi: esPersonalDelPlan },
@@ -168,7 +171,7 @@ const MENU_ESDOMED: SeccionNav[] = [
     entradas: [
       { href: "/dashboard/usuarios", label: "Usuarios", icon: Users, visibleSi: esAdmin },
       { href: "/dashboard/registros-medicos", label: "Registros de médicos", icon: Stethoscope, visibleSi: esAdmin },
-      { href: "/dashboard/aprobacion-tramites", label: "Gestión de Trámites", icon: ClipboardCheck },
+      { href: "/dashboard/aprobacion-tramites", label: "Gestión de Trámites", icon: ClipboardCheck, visibleSi: veHorariosDeTodos },
       { href: "/dashboard/inconsistencias-marcacion", label: "Inconsistencias de marcación", icon: FingerprintPattern, visibleSi: esAdmin },
       // Evaluación del desempeño (formulario MINSAL): solo el superusuario.
       { href: "/dashboard/evaluacion-desempeno", label: "Evaluación de personal", icon: ClipboardPen, visibleSi: esAdmin },

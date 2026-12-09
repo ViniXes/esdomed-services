@@ -11,10 +11,11 @@ import { InicioTrabajoSocial } from "@/components/InicioTrabajoSocial";
 import { InicioDimes } from "@/components/sis/InicioDimes";
 import { esDimes } from "@/lib/accesoSis";
 import { UltimaSincronizacionSis } from "@/components/esdomed/UltimaSincronizacionSis";
-import { EquipoDelDia, TurnoDeHoy, grupoActual, useJornadaEquipo } from "@/components/esdomed/JornadaEquipo";
+import { EquipoDelDia, MiProximoTurno, TurnoDeHoy, grupoActual, useJornadaEquipo } from "@/components/esdomed/JornadaEquipo";
 import { TramitesInicio } from "@/components/esdomed/TramitesInicio";
 import { MisVacacionesInicio } from "@/components/esdomed/MisVacacionesInicio";
 import { esPersonalPlan } from "@/lib/esdomed/plan";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 
 const MODULE_CONFIG = {
   traslado:  { label: "Traslados",   color: "text-blue-600 dark:text-blue-400", bg: "bg-blue-50 dark:bg-blue-950", border: "border-blue-200 dark:border-blue-900", dot: "bg-blue-500", icon: ArrowRightLeft, href: "/dashboard/traslados" },
@@ -22,7 +23,8 @@ const MODULE_CONFIG = {
   impresion: { label: "Impresiones", color: "text-cyan-600 dark:text-cyan-400", bg: "bg-cyan-50 dark:bg-cyan-950", border: "border-cyan-200 dark:border-cyan-900", dot: "bg-cyan-500", icon: Printer,        href: "/dashboard/impresiones" },
 };
 
-// Solo el personal de ESDOMED y el admin leen planes_trabajo (firestore.rules).
+// Quienes tienen horario propio en este inicio. El plan con todos solo lo ve el
+// admin (`gestionaHorarios`); a los demás les llega únicamente su fila.
 const ROLES_PLAN = new Set(["esdomed", "asistente_esdomed", "admin"]);
 
 function greeting(): string {
@@ -52,6 +54,8 @@ function PanelEsdomed() {
   });
 
   const vePlan = !!profile && ROLES_PLAN.has(profile.role);
+  // "Tu equipo" es solo del admin: los demás ven su turno de hoy y el próximo.
+  const veEquipo = gestionaHorarios(profile?.role);
   const jornada = useJornadaEquipo(vePlan);
   const persona = { uid: profile?.uid, codigoMarcacion: profile?.codigoMarcacion };
   const grupo = vePlan ? grupoActual(jornada, persona) : "";
@@ -103,6 +107,7 @@ function PanelEsdomed() {
               jornada={jornada}
               persona={persona}
               esPersonalPlan={esPersonalPlan(profile?.role ?? "", profile?.codigoMarcacion)}
+              conProximo={veEquipo}
             />
           )}
         </div>
@@ -146,11 +151,16 @@ function PanelEsdomed() {
         })}
       </div>
 
-      {/* Tu equipo: quién viene, a qué hora, permisos, emergencia, apoyo diurno y consulta externa */}
-      {vePlan && (
+      {/* Admin: quién viene, a qué hora, permisos y cobertura. Los demás: solo lo suyo. */}
+      {veEquipo ? (
         <EquipoDelDia jornada={jornada} persona={persona}>
           <TramitesInicio />
         </EquipoDelDia>
+      ) : vePlan && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
+          <div className="grid lg:col-span-2"><MiProximoTurno jornada={jornada} persona={persona} /></div>
+          <div className="lg:col-span-3"><TramitesInicio /></div>
+        </div>
       )}
     </div>
   );

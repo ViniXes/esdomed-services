@@ -10,6 +10,7 @@ import { getAreaTrabajo } from "@/lib/areas-trabajo";
 import { labelPeriodo, periodosCercanos, PERIODO_ACTUAL } from "@/lib/esdomed/plan";
 import { getHorario, esMarcaEspecial } from "@/lib/esdomed/horarios";
 import { useAuth } from "@/contexts/AuthContext";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 import {
   ArrowLeft,
   CalendarDays,
@@ -112,7 +113,7 @@ export default function AreaHomePage() {
   const area = getAreaTrabajo(areaId);
   const router = useRouter();
   const { profile } = useAuth();
-  const puedeEditar = profile?.role === "asistente_esdomed" || profile?.role === "admin";
+  const puedeEditar = gestionaHorarios(profile?.role);
 
   const [planes, setPlanes] = useState<PlanTrabajo[]>([]);
   const [loading, setLoading] = useState(true);

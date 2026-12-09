@@ -24,7 +24,6 @@ import type { FilaPlanTrabajo, PlanTrabajo } from "@/types";
 import { DateField } from "@/components/ui/DateField";
 import { labelPeriodo } from "@/lib/esdomed/plan";
 import { normalizarCodigoMarcacion } from "@/lib/esdomed/catalogo-plan";
-import { cargarPersonalGestion, filasVisiblesPlan, vePermisosDeGestion } from "@/lib/esdomed/permisos-plan";
 import {
   MIN_DIA,
   etiquetaSinTurno,
@@ -133,10 +132,6 @@ export function PersonalPorDia() {
   const diferencia = Math.round((fecha.getTime() - hoy.getTime()) / 86_400_000);
   const relativo = diferencia === 0 ? "Hoy" : diferencia === 1 ? "Mañana" : diferencia === -1 ? "Ayer" : null;
 
-  const viewerUid = profile?.uid ?? null;
-  const viewerRole = profile?.role ?? null;
-  const puedePlanificar = viewerRole === "asistente_esdomed" || viewerRole === "admin";
-
   const { periodo } = fechaPlan(fecha);
 
   // Planes tal como están en Firestore, por mes, mientras la página siga abierta.
@@ -146,10 +141,7 @@ export function PersonalPorDia() {
   const [exportando, setExportando] = useState(false);
 
   useEffect(() => {
-    if (!viewerRole) return;
     let vigente = true;
-    // Los permisos de admin y asistente no se le muestran al personal operativo.
-    const gestion = vePermisosDeGestion(viewerRole) ? Promise.resolve(null) : cargarPersonalGestion().catch(() => null);
     const lectura = cache.current.has(periodo)
       ? Promise.resolve({ plan: cache.current.get(periodo) ?? null, fallo: false })
       : getDoc(doc(db, "planes_trabajo", periodo))
@@ -159,18 +151,13 @@ export function PersonalPorDia() {
             return { plan, fallo: false };
           })
           .catch(() => ({ plan: null, fallo: true }));
-    Promise.all([gestion, lectura]).then(([personalGestion, { plan, fallo }]) => {
-      if (!vigente) return;
-      setLeido({
-        periodo,
-        plan: plan && { ...plan, filas: filasVisiblesPlan(plan.filas, { uid: viewerUid, role: viewerRole }, personalGestion) },
-        error: fallo,
-      });
+    lectura.then(({ plan, fallo }) => {
+      if (vigente) setLeido({ periodo, plan, error: fallo });
     });
     return () => {
       vigente = false;
     };
-  }, [periodo, viewerUid, viewerRole]);
+  }, [periodo]);
 
   const actual = leido?.periodo === periodo ? leido : null;
   const personal = useMemo(
@@ -288,15 +275,13 @@ export function PersonalPorDia() {
           titulo={`El plan de ${labelPeriodo(periodo).toLowerCase()} aún no está creado`}
           detalle="Cuando se publique el plan del mes, aquí verás quién viene cada día."
         >
-          {puedePlanificar && (
-            <Link
-              prefetch={false}
-              href={`/esdomed-horarios/planes/${periodo}`}
-              className="mt-4 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 dark:bg-cyan-500 dark:text-blue-950 dark:hover:bg-cyan-400"
-            >
-              Abrir el plan de {labelPeriodo(periodo).toLowerCase()} <ChevronRight size={15} aria-hidden="true" />
-            </Link>
-          )}
+          <Link
+            prefetch={false}
+            href={`/esdomed-horarios/planes/${periodo}`}
+            className="mt-4 inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 dark:bg-cyan-500 dark:text-blue-950 dark:hover:bg-cyan-400"
+          >
+            Abrir el plan de {labelPeriodo(periodo).toLowerCase()} <ChevronRight size={15} aria-hidden="true" />
+          </Link>
         </Aviso>
       ) : (
         <>

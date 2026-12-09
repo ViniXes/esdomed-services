@@ -6,6 +6,7 @@ import { ChevronRight, Search, Star, UsersRound, X } from "lucide-react";
 import { collection, doc, getDoc, getDocs, query, where } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 import type { PlanTrabajo, UserProfile } from "@/types";
 import { COLOR_GRUPO, PERIODO_ACTUAL, compararFilasPlan, labelPeriodo, ordenGrupo } from "@/lib/esdomed/plan";
 import { normalizarCodigoMarcacion } from "@/lib/esdomed/catalogo-plan";
@@ -14,9 +15,11 @@ import { useEvaluacionEnLinea } from "@/contexts/EvaluacionEnLineaContext";
 import { RUTA_EVALUACION_EN_LINEA } from "@/lib/evaluacionEnLinea";
 import { PuntoEnVivo } from "@/components/evaluacionEnLinea/PuntoEnVivo";
 
-// Personal de trabajo — el equipo ESDOMED en tarjetas, agrupado por el grupo
-// que cada persona tiene en el plan de trabajo del mes en curso (1 lectura del
-// plan + la colección de usuarios ESDOMED, sin listeners).
+// Personal de trabajo — el equipo ESDOMED en tarjetas. Al admin se le agrupa por
+// el grupo que cada persona tiene en el plan del mes en curso (1 lectura del
+// plan + la colección de usuarios ESDOMED, sin listeners). A los demás les sale
+// una sola lista por nombre, sin grupo: con el grupo se deduce el turno de un
+// compañero, y cada quien ve solo su horario (pedido del usuario, 2026-12-09).
 //
 // Los compañeros fallecidos (baja con tipo "fallecimiento") van primero, en la
 // sección "En memoria", con tarjeta dorada y estrella. El dorado es una
@@ -24,6 +27,9 @@ import { PuntoEnVivo } from "@/components/evaluacionEnLinea/PuntoEnVivo";
 // homenaje. Queda concentrado en TarjetaMemorial para no contaminar el resto.
 
 const ROLES_PERMITIDOS = new Set(["esdomed", "asistente_esdomed", "admin"]);
+
+/** Único encabezado de la lista sin grupos. */
+const TODO_EL_EQUIPO = "Equipo ESDOMED";
 
 type Persona = Pick<UserProfile, "uid" | "nombre" | "codigoMarcacion" | "puesto" | "role" | "activo" | "baja">;
 
@@ -35,6 +41,7 @@ export default function PersonalTrabajoPage() {
   const { profile } = useAuth();
   const evaluacion = useEvaluacionEnLinea();
   const role = profile?.role;
+  const conGrupos = gestionaHorarios(role);
   const miUid = profile?.uid;
   const [personal, setPersonal] = useState<Persona[]>([]);
   const [plan, setPlan] = useState<PlanTrabajo | null>(null);
@@ -50,7 +57,7 @@ export default function PersonalTrabajoPage() {
     Promise.all([
       // agenda_ce: personal ESDOMED destacado en Consulta Externa (está en el plan).
       getDocs(query(collection(db, "usuarios"), where("role", "in", ["esdomed", "asistente_esdomed", "admin", "agenda_ce"]))),
-      getDoc(doc(db, "planes_trabajo", PERIODO_ACTUAL)),
+      conGrupos ? getDoc(doc(db, "planes_trabajo", PERIODO_ACTUAL)) : null,
     ])
       .then(([snap, planSnap]) => {
         if (cancelado) return;
@@ -63,7 +70,7 @@ export default function PersonalTrabajoPage() {
           // ya no forman parte del equipo y no se muestran.
           .filter((u) => u.activo !== false || esEnMemoria(u));
         setPersonal(lista);
-        setPlan(planSnap.exists() ? (planSnap.data() as PlanTrabajo) : null);
+        setPlan(planSnap?.exists() ? (planSnap.data() as PlanTrabajo) : null);
       })
       .catch(() => {
         if (!cancelado) setError("No se pudo cargar el personal. Intenta de nuevo.");
@@ -74,7 +81,7 @@ export default function PersonalTrabajoPage() {
     return () => {
       cancelado = true;
     };
-  }, [role]);
+  }, [role, conGrupos]);
 
   // Grupo de cada persona según el plan del mes (por uid, respaldo por código).
   const grupoDe = useMemo(() => {
@@ -115,7 +122,11 @@ export default function PersonalTrabajoPage() {
       if (esEnMemoria(u)) continue;
       // Quien no tiene fila en el plan del mes no es parte del personal de
       // trabajo de ese mes (p. ej. cuentas genéricas): no se muestra.
-      const g = grupoDe(u);
+      // Sin grupos (no admin) ese plan no se lee: es personal quien tiene código
+      // de marcación, o está destacado en Consulta Externa.
+      const g = conGrupos
+        ? grupoDe(u)
+        : u.role === "agenda_ce" || normalizarCodigoMarcacion(u.codigoMarcacion) ? TODO_EL_EQUIPO : "";
       if (!g) continue;
       if (!mapa.has(g)) mapa.set(g, []);
       mapa.get(g)!.push(u);
@@ -128,13 +139,13 @@ export default function PersonalTrabajoPage() {
           (a, b) => posicionEnPlan(a) - posicionEnPlan(b) || a.nombre.localeCompare(b.nombre),
         ),
       }));
-  }, [personal, grupoDe, posicionEnPlan]);
+  }, [personal, conGrupos, grupoDe, posicionEnPlan]);
 
   const totalVigentes = secciones.reduce((total, seccion) => total + seccion.personas.length, 0);
   const palabrasBusqueda = normalizarBusqueda(busqueda).split(/\s+/).filter(Boolean);
   const coincide = (persona: Persona, grupo: string) => {
     const texto = normalizarBusqueda([
-      persona.nombre, persona.codigoMarcacion, persona.puesto, grupo,
+      persona.nombre, persona.codigoMarcacion, persona.puesto, grupo === TODO_EL_EQUIPO ? "" : grupo,
     ].filter(Boolean).join(" "));
     return palabrasBusqueda.every(palabra => texto.includes(palabra));
   };
@@ -188,7 +199,7 @@ export default function PersonalTrabajoPage() {
               value={busqueda}
               onChange={event => setBusqueda(event.target.value)}
               onKeyDown={event => { if (event.key === "Escape") setBusqueda(""); }}
-              placeholder="Nombre, código, puesto o grupo…"
+              placeholder={conGrupos ? "Nombre, código, puesto o grupo…" : "Nombre, código o puesto…"}
               disabled={loading || !!error}
               className="min-h-11 w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-12 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 [&::-webkit-search-cancel-button]:appearance-none"
             />
@@ -199,7 +210,12 @@ export default function PersonalTrabajoPage() {
             )}
           </div>
           {!loading && !error && <p role="status" aria-live="polite" aria-atomic="true" className="text-xs text-slate-500 dark:text-slate-400">
-            {hayBusqueda ? `${totalResultados} de ${personal.length} personas` : `${secciones.length} ${secciones.length === 1 ? "grupo" : "grupos"}${enMemoria.length ? ` · ${enMemoria.length} en memoria` : ""}`}
+            {hayBusqueda
+              ? `${totalResultados} de ${totalVigentes + enMemoria.length} personas`
+              : [
+                  conGrupos ? `${secciones.length} ${secciones.length === 1 ? "grupo" : "grupos"}` : "",
+                  enMemoria.length ? `${enMemoria.length} en memoria` : "",
+                ].filter(Boolean).join(" · ")}
           </p>}
         </div>
       </div>
@@ -237,13 +253,13 @@ export default function PersonalTrabajoPage() {
               <UsersRound size={28} className="mx-auto text-slate-300 dark:text-slate-700 mb-3" />
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{hayBusqueda ? "No encontramos personas con esa búsqueda." : "No hay personal ESDOMED registrado."}</p>
               {hayBusqueda && <>
-                <p className="mt-1 text-xs text-slate-500">Prueba otro nombre, código, puesto o grupo.</p>
+                <p className="mt-1 text-xs text-slate-500">{conGrupos ? "Prueba otro nombre, código, puesto o grupo." : "Prueba otro nombre, código o puesto."}</p>
                 <button type="button" onClick={() => setBusqueda("")} className="mt-4 min-h-11 rounded-xl border border-blue-200 bg-blue-50 px-4 text-sm font-semibold text-blue-700 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-blue-500 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300">Limpiar búsqueda</button>
               </>}
             </div>
           )}
 
-          {/* Equipo vigente, por grupo del mes */}
+          {/* Equipo vigente: por grupo del mes (admin) o en una sola lista */}
           {seccionesFiltradas.map(({ grupo, personas }) => {
             const estilo = COLOR_GRUPO[grupo];
             return (

@@ -4,28 +4,29 @@ import { useEffect, useState } from "react";
 import { Plane } from "lucide-react";
 import type { VacacionProgramada } from "@/types";
 import { NOMBRES_MES } from "@/lib/esdomed/plan";
-import { cargarProgramacionVacaciones, proximaVacacionDe, rangoQuincena } from "@/lib/esdomed/vacaciones";
+import { proximaVacacionDe, rangoQuincena } from "@/lib/esdomed/vacaciones";
+import { leerMisVacaciones } from "@/lib/esdomed/leerHorario";
 
 type Programa = { anio: number; asignaciones: VacacionProgramada[] };
 
 const DIA_MS = 86_400_000;
 
-// La programación cambia pocas veces al año: se guarda en la sesión del día
-// para no volver a leerla cada vez que se regresa al Inicio.
-async function programaDelAnio(anio: number): Promise<Programa> {
-  const clave = `vacaciones-programadas:${anio}`;
+// La programación cambia pocas veces al año: lo propio se guarda en la sesión
+// del día para no volver a pedirlo cada vez que se regresa al Inicio. La clave
+// lleva a la persona: en un equipo compartido nadie encuentra lo de otra.
+async function misProgramas(uid: string, anios: number[]): Promise<Programa[]> {
+  const clave = `mis-vacaciones:${uid}:${anios.join("-")}`;
   const dia = new Date().toDateString();
   try {
     const raw = window.sessionStorage.getItem(clave);
-    const guardado = raw ? (JSON.parse(raw) as { dia: string; asignaciones: VacacionProgramada[] }) : null;
-    if (guardado?.dia === dia && Array.isArray(guardado.asignaciones)) return { anio, asignaciones: guardado.asignaciones };
+    const guardado = raw ? (JSON.parse(raw) as { dia: string; programas: Programa[] }) : null;
+    if (guardado?.dia === dia && Array.isArray(guardado.programas)) return guardado.programas;
   } catch { /* sin caché */ }
-  const programa = await cargarProgramacionVacaciones(anio);
-  const asignaciones = programa?.asignaciones ?? [];
+  const programas = await leerMisVacaciones(anios);
   try {
-    window.sessionStorage.setItem(clave, JSON.stringify({ dia, asignaciones }));
+    window.sessionStorage.setItem(clave, JSON.stringify({ dia, programas }));
   } catch { /* sin caché */ }
-  return { anio, asignaciones };
+  return programas;
 }
 
 /**
@@ -42,17 +43,19 @@ export function MisVacacionesInicio({
   variante?: "hero" | "tarjeta";
 }) {
   const [programas, setProgramas] = useState<Programa[] | null>(null);
+  const uid = persona.uid;
 
   useEffect(() => {
+    if (!uid) return;
     let vivo = true;
     const hoy = new Date();
     // Desde octubre ya puede estar armada la del año siguiente.
     const anios = hoy.getMonth() >= 9 ? [hoy.getFullYear(), hoy.getFullYear() + 1] : [hoy.getFullYear()];
-    Promise.all(anios.map(programaDelAnio))
+    misProgramas(uid, anios)
       .then((p) => { if (vivo) setProgramas(p); })
       .catch(() => { /* sin permiso o sin conexión: simplemente no se muestra */ });
     return () => { vivo = false; };
-  }, []);
+  }, [uid]);
 
   if (!programas || !persona.uid) return null;
   const hoy = new Date();

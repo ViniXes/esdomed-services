@@ -6,6 +6,7 @@ import { ChevronRight, ClipboardCheck, ClipboardList, Plus } from "lucide-react"
 import { collection, getCountFromServer, getDocs, limit, orderBy, query, where } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 import type { TramitePersonal } from "@/types";
 import { estadoVisibleTramite, partesCategoria } from "@/lib/tramitesPersonal";
 import { toDate } from "@/lib/pacientes/helpers";
@@ -23,9 +24,8 @@ function fechaCorta(valor: unknown): string {
 
 export function TramitesInicio() {
   const { user, profile } = useAuth();
-  // Gestión de Trámites: admin y asistente administrativo (los permisos
-  // personales solo los resuelve el admin, ver aprobacion-tramites).
-  const revisa = profile?.role === "admin" || profile?.role === "asistente_esdomed";
+  // Gestión de Trámites es solo del admin (ver aprobacion-tramites).
+  const revisa = gestionaHorarios(profile?.role);
   const [tramites, setTramites] = useState<TramitePersonal[] | null>(null);
   const [porRevisar, setPorRevisar] = useState<number | null>(null);
 

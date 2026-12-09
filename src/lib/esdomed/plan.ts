@@ -550,7 +550,7 @@ export function validarReglasFilasPlan(
 }
 
 /** Encuentra la fila de un usuario dentro de un plan (por uid o código). */
-export function filaDeUsuario(plan: PlanTrabajo, u: Pick<UserProfile, "uid" | "codigoMarcacion">): FilaPlanTrabajo | undefined {
+export function filaDeUsuario(plan: Pick<PlanTrabajo, "filas">, u: Pick<UserProfile, "uid" | "codigoMarcacion">): FilaPlanTrabajo | undefined {
   return (
     plan.filas.find((f) => f.uid && f.uid === u.uid) ||
     (u.codigoMarcacion

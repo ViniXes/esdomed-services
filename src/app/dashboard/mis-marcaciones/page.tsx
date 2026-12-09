@@ -15,10 +15,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, FingerprintPattern, Lightbulb, Paperclip, Printer, Send, Timer, Wallet } from "lucide-react";
-import { collection, doc, getDoc, getDocs, query, where, type Timestamp } from "@/lib/firestoreMeter";
+import { collection, getDocs, query, where, type Timestamp } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import type { DiaInconsistenciaMarcacion, EstadoTramitePersonal, InconsistenciasMarcacionPersonal, PlanTrabajo, TramitePersonal } from "@/types";
+import type { DiaInconsistenciaMarcacion, EstadoTramitePersonal, InconsistenciasMarcacionPersonal, TramitePersonal } from "@/types";
+import { leerPlanes } from "@/lib/esdomed/leerHorario";
+import type { PlanDelMes } from "@/lib/esdomed/miHorario";
 import { esPersonalPlan, filaDeUsuario } from "@/lib/esdomed/plan";
 import { periodoDeFecha } from "@/lib/esdomed/permisos-plan";
 import {
@@ -94,7 +96,7 @@ export default function MisMarcacionesPage() {
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [periodo, setPeriodo] = useState<string | null>(null);
-  const [planes, setPlanes] = useState<Record<string, PlanTrabajo | null>>({});
+  const [planes, setPlanes] = useState<Record<string, PlanDelMes | null>>({});
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
 
   const uid = profile?.uid;
@@ -120,22 +122,20 @@ export default function MisMarcacionesPage() {
   const actual = datos?.meses.find((m) => m.periodo === periodo) ?? null;
 
   // Plan(es) de los días del mes abierto (casi siempre uno: el del periodo).
+  const rol = profile?.role;
   useEffect(() => {
-    if (!actual) return;
+    if (!actual || !rol) return;
     const faltan = [...new Set(actual.dias.map((d) => periodoDeFecha(d.fecha)))].filter((p) => !(p in planes));
     if (!faltan.length) return;
     let cancelado = false;
-    Promise.all(
-      faltan.map((p) =>
-        getDoc(doc(db, "planes_trabajo", p))
-          .then((s) => [p, s.exists() ? ({ id: s.id, ...s.data() } as PlanTrabajo) : null] as const)
-          .catch(() => [p, null] as const),
-      ),
-    ).then((pares) => !cancelado && setPlanes((prev) => ({ ...prev, ...Object.fromEntries(pares) })));
+    // Si no se puede leer, esos días se muestran sin el turno del plan.
+    leerPlanes(faltan, rol)
+      .catch(() => Object.fromEntries(faltan.map((p) => [p, null])))
+      .then((leidos) => !cancelado && setPlanes((prev) => ({ ...prev, ...leidos })));
     return () => {
       cancelado = true;
     };
-  }, [actual, planes]);
+  }, [actual, planes, rol]);
 
   const dias = useMemo(() => {
     if (!actual || !profile) return [];

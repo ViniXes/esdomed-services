@@ -1,4 +1,5 @@
-import type { FilaPlanTrabajo, PermisoTramitePlan, PlanTrabajo } from "@/types";
+import type { FilaPlanTrabajo, PermisoTramitePlan } from "@/types";
+import type { PlanDelMes } from "@/lib/esdomed/miHorario";
 import { esMarcaEspecial, getHorario, labelMarca, type Horario } from "@/lib/esdomed/horarios";
 import { minutosDeEtiqueta, permisoDelDia } from "@/lib/esdomed/permisos-plan";
 import { normalizarCodigoMarcacion } from "@/lib/esdomed/catalogo-plan";
@@ -88,7 +89,7 @@ export interface RefPersona {
 }
 
 /** Fila de una persona en un plan, por uid y como respaldo por código de marcación. */
-export function buscarFila(plan: PlanTrabajo | null | undefined, ref: RefPersona): FilaPlanTrabajo | undefined {
+export function buscarFila(plan: PlanDelMes | null | undefined, ref: RefPersona): FilaPlanTrabajo | undefined {
   if (!plan) return undefined;
   const codigo = normalizarCodigoMarcacion(ref.codigoMarcacion);
   return (
@@ -97,7 +98,7 @@ export function buscarFila(plan: PlanTrabajo | null | undefined, ref: RefPersona
   );
 }
 
-export type PlanesPorPeriodo = Record<string, PlanTrabajo | null | undefined>;
+export type PlanesPorPeriodo = Record<string, PlanDelMes | null | undefined>;
 
 /** Estado de la fila en un día del mes de SU plan. */
 export function estadoFilaEnDia(fila: FilaPlanTrabajo, dia: number): EstadoDia {
@@ -125,6 +126,28 @@ export function momentoTurno(estado: EstadoDia, ahoraMin: number): MomentoTurno 
 export function sigueDesdeAyer(estadoAyer: EstadoDia | null | undefined, ahoraMin: number): boolean {
   if (!estadoAyer || estadoAyer.tipo !== "turno" || estadoAyer.fin == null) return false;
   return estadoAyer.fin - MIN_DIA > ahoraMin;
+}
+
+export interface ProximoTurno {
+  fecha: Date;
+  estado: EstadoDia;
+}
+
+/**
+ * El siguiente turno que la persona todavía no empieza: el de hoy si aún no
+ * entra; si no, el primero de los días que siguen, hasta donde alcancen los
+ * planes cargados. null si no le queda ninguno en ellos.
+ */
+export function proximoTurno(planes: PlanesPorPeriodo, ref: RefPersona, ahora: Date): ProximoTurno | null {
+  const hoy = fechaPlan(ahora).fecha;
+  const estadoHoy = estadoPersonaEn(planes, ref, hoy);
+  if (estadoHoy && momentoTurno(estadoHoy, minutosDelDia(ahora)) === "por_entrar") return { fecha: hoy, estado: estadoHoy };
+  for (let n = 1; ; n++) {
+    const fecha = sumarDias(hoy, n);
+    if (!planes[fechaPlan(fecha).periodo]) return null;
+    const estado = estadoPersonaEn(planes, ref, fecha);
+    if (estado?.tipo === "turno") return { fecha, estado };
+  }
 }
 
 /** Minutos desde la medianoche de una fecha. */

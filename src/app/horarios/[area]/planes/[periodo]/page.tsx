@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import { collection, doc, getDoc, getDocs, query, setDoc, where } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 import type { FilaPlanTrabajo, PlanTrabajo } from "@/types";
 import { getAreaTrabajo, planAreaDocId } from "@/lib/areas-trabajo";
 import {
@@ -46,7 +47,7 @@ export default function EditorPlanAreaPage() {
   const area = getAreaTrabajo(areaId);
   const { anio, mes } = parsePeriodo(periodo);
   const { profile } = useAuth();
-  const puedeEditar = profile?.role === "asistente_esdomed" || profile?.role === "admin";
+  const puedeEditar = gestionaHorarios(profile?.role);
 
   const dias = useMemo(() => diasDelMesArray(anio, mes), [anio, mes]);
   const iniciales = useMemo(() => inicialesDeMes(anio, mes), [anio, mes]);

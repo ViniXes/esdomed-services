@@ -36,12 +36,13 @@ service firebase.storage {
 
     // Adjuntos de trámites de personal. Cada quien escribe (y reemplaza/elimina)
     // únicamente en su propia carpeta. Leer (o listar) la carpeta de otro solo
-    // lo hacen el admin y el asistente ESDOMED, que revisan trámites; el rol se
-    // lee de Firestore (corregido 2026-11-30: antes cualquier sesión leía todo).
+    // lo hace el admin, que revisa trámites; el rol se lee de Firestore
+    // (corregido 2026-11-30: antes cualquier sesión leía todo; desde el
+    // 2026-12-09 el asistente ESDOMED tampoco).
     match /tramites/{userId}/{fileName} {
       allow read:  if request.auth != null
                    && (request.auth.uid == userId
-                       || firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.role in ['admin', 'asistente_esdomed']);
+                       || firestore.get(/databases/(default)/documents/usuarios/$(request.auth.uid)).data.role == 'admin');
       allow create, update: if request.auth != null
                    && request.auth.uid == userId
                    && tamanoValido();

@@ -2,15 +2,14 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { Ambulance, ChevronRight, Stethoscope, Sun, Users, UsersRound } from "lucide-react";
+import { Ambulance, CalendarClock, ChevronRight, Stethoscope, Sun, Users, UsersRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { doc, getDoc } from "@/lib/firestoreMeter";
-import { db } from "@/lib/firebase";
-import type { FilaPlanTrabajo, PlanTrabajo } from "@/types";
+import type { FilaPlanTrabajo } from "@/types";
+import type { PlanDelMes } from "@/lib/esdomed/miHorario";
+import { leerPlanes } from "@/lib/esdomed/leerHorario";
 import { compararFilasPlan, labelPeriodo, ordenGrupo } from "@/lib/esdomed/plan";
 import { normalizarCodigoMarcacion } from "@/lib/esdomed/catalogo-plan";
 import { useAuth } from "@/contexts/AuthContext";
-import { cargarPersonalGestion, filasVisiblesPlan, vePermisosDeGestion } from "@/lib/esdomed/permisos-plan";
 import {
   MIN_DIA,
   buscarFila,
@@ -20,6 +19,7 @@ import {
   fechaPlan,
   minutosDelDia,
   momentoTurno,
+  proximoTurno,
   sigueDesdeAyer,
   sumarDias,
   type EstadoDia,
@@ -28,11 +28,13 @@ import {
   type RefPersona,
 } from "@/lib/esdomed/turnos-dia";
 
-// "Tu equipo" del inicio de ESDOMED: el turno propio, quién de tu grupo viene
-// (y a qué hora, o si tiene permiso) y quién cubre emergencia, apoyo diurno y
-// consulta externa, para hoy y los próximos 6 días. Todo sale del plan de trabajo del mes
-// (planes_trabajo/{YYYY-MM}): 1 lectura, 2 si la semana cruza de mes, con
-// caché de 5 min para no releer al volver al inicio.
+// Turnos en el inicio de ESDOMED. Todos ven lo suyo: el turno de hoy en el
+// encabezado (`TurnoDeHoy`) y el siguiente (`MiProximoTurno`). Solo el admin ve
+// además "Tu equipo" (`EquipoDelDia`): quién viene de cada grupo, a qué hora y
+// quién cubre emergencia, apoyo diurno y consulta externa, hoy y 6 días más.
+//
+// Al admin le llega el plan completo; a los demás, solo su fila (`leerPlanes`).
+// Caché de 5 min para no releer al volver al inicio.
 
 const GRUPO_EMERGENCIA = "Equipo de emergencia";
 const GRUPO_APOYO = "Equipo de apoyo diurno / emergencia";
@@ -46,15 +48,19 @@ const MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio
 // ── Carga del plan ───────────────────────────────────────────────────────────
 
 const VIGENCIA_CACHE_MS = 5 * 60_000;
-const cachePlanes = new Map<string, { plan: PlanTrabajo | null; leidoEn: number }>();
+// Por persona y mes: si en la misma pestaña cierra sesión uno y entra otro, el
+// segundo no encuentra lo del primero.
+const cachePlanes = new Map<string, { plan: PlanDelMes | null; leidoEn: number }>();
 
-async function leerPlan(periodo: string): Promise<PlanTrabajo | null> {
-  const enCache = cachePlanes.get(periodo);
-  if (enCache && Date.now() - enCache.leidoEn < VIGENCIA_CACHE_MS) return enCache.plan;
-  const snap = await getDoc(doc(db, "planes_trabajo", periodo));
-  const plan = snap.exists() ? ({ id: snap.id, ...snap.data() } as PlanTrabajo) : null;
-  cachePlanes.set(periodo, { plan, leidoEn: Date.now() });
-  return plan;
+async function leerConCache(periodos: string[], uid: string, rol: string): Promise<PlanesPorPeriodo> {
+  const vigente = (p: string) => {
+    const c = cachePlanes.get(`${uid}:${p}`);
+    return c && Date.now() - c.leidoEn < VIGENCIA_CACHE_MS ? c : undefined;
+  };
+  const faltan = periodos.filter((p) => !vigente(p));
+  const leidos = await leerPlanes(faltan, rol);
+  for (const p of faltan) cachePlanes.set(`${uid}:${p}`, { plan: leidos[p] ?? null, leidoEn: Date.now() });
+  return Object.fromEntries(periodos.map((p) => [p, cachePlanes.get(`${uid}:${p}`)?.plan ?? null]));
 }
 
 /** Hora actual que avanza cada minuto (para "en turno ahora"). */
@@ -97,37 +103,15 @@ export function useJornadaEquipo(habilitado: boolean): Jornada {
   const [leido, setLeido] = useState<{ clave: string; planes: PlanesPorPeriodo; error: boolean } | null>(null);
 
   useEffect(() => {
-    if (!habilitado) return;
+    if (!habilitado || !viewerUid || !viewerRole) return;
     let vigente = true;
-    const periodos = clavePeriodos.split(",");
-    // Los permisos de admin y asistente no se le muestran al personal operativo.
-    const gestion = vePermisosDeGestion(viewerRole) ? Promise.resolve(null) : cargarPersonalGestion().catch(() => null);
-    Promise.all([
-      gestion,
-      Promise.all(
-        periodos.map(async (p) => {
-          try {
-            return { p, plan: await leerPlan(p), fallo: false };
-          } catch {
-            return { p, plan: null, fallo: true };
-          }
-        }),
-      ),
-    ]).then(([personalGestion, res]) => {
-      if (!vigente) return;
-      const periodoHoy = fechaPlan(hoy).periodo;
-      const visible = (plan: PlanTrabajo | null): PlanTrabajo | null =>
-        plan && { ...plan, filas: filasVisiblesPlan(plan.filas, { uid: viewerUid, role: viewerRole }, personalGestion) };
-      setLeido({
-        clave: clavePeriodos,
-        planes: Object.fromEntries(res.map((r) => [r.p, visible(r.plan)])),
-        error: res.some((r) => r.fallo && r.p === periodoHoy),
-      });
-    });
+    leerConCache(clavePeriodos.split(","), viewerUid, viewerRole)
+      .then((planes) => vigente && setLeido({ clave: clavePeriodos, planes, error: false }))
+      .catch(() => vigente && setLeido({ clave: clavePeriodos, planes: {}, error: true }));
     return () => {
       vigente = false;
     };
-  }, [habilitado, clavePeriodos, hoy, viewerUid, viewerRole]);
+  }, [habilitado, clavePeriodos, viewerUid, viewerRole]);
 
   const actual = leido?.clave === clavePeriodos ? leido : null;
   return {
@@ -204,7 +188,7 @@ function compararPersonas(a: PersonaDia, b: PersonaDia): number {
 }
 
 function personasDelGrupo(
-  plan: PlanTrabajo | null | undefined,
+  plan: PlanDelMes | null | undefined,
   grupo: string,
   fecha: Date,
   planes: PlanesPorPeriodo,
@@ -229,17 +213,19 @@ function personasDelGrupo(
     .sort(compararPersonas);
 }
 
-function hayTurno(plan: PlanTrabajo | null | undefined, grupo: string, dia: number): boolean {
+function hayTurno(plan: PlanDelMes | null | undefined, grupo: string, dia: number): boolean {
   return !!plan?.filas.some((f) => (f.grupo?.trim() || "") === grupo && estadoFilaEnDia(f, dia).tipo === "turno");
 }
 
 // ── Turno propio (va dentro del hero del inicio) ─────────────────────────────
 
-export function TurnoDeHoy({ jornada, persona, esPersonalPlan }: {
+export function TurnoDeHoy({ jornada, persona, esPersonalPlan, conProximo }: {
   jornada: Jornada;
   persona: RefPersona;
   /** Debería estar en el plan (personal ESDOMED): si no aparece, se avisa. */
   esPersonalPlan: boolean;
+  /** Nombra también el siguiente turno. Va en false donde está la tarjeta `MiProximoTurno`. */
+  conProximo: boolean;
 }) {
   const { planes, hoy, dias, ahora, cargando, error } = jornada;
 
@@ -310,7 +296,7 @@ export function TurnoDeHoy({ jornada, persona, esPersonalPlan }: {
         </p>
       )}
 
-      {!hoyCuenta && !desdeAyer && (
+      {conProximo && !hoyCuenta && !desdeAyer && (
         <p className="mt-2 text-xs text-cyan-50/80">
           {proximo?.estado?.horario
             ? `Próximo turno: ${diaRelativo(proximo.fecha, hoy)}, ${proximo.estado.horario.entrada}`
@@ -326,7 +312,92 @@ export function grupoActual(jornada: Jornada, persona: RefPersona): string {
   return buscarFila(jornada.planes[fechaPlan(jornada.hoy).periodo], persona)?.grupo?.trim() || "";
 }
 
-// ── Sección "Tu equipo" ──────────────────────────────────────────────────────
+// ── Tarjeta "Tu próximo turno" (personal que no es admin) ────────────────────
+
+/** Cuánto falta, en palabras: "Hoy", "Mañana", "En 3 días". */
+function cuantoFalta(fecha: Date, hoy: Date): string {
+  const dias = Math.round((fecha.getTime() - hoy.getTime()) / 86_400_000);
+  return dias === 0 ? "Hoy" : dias === 1 ? "Mañana" : `En ${dias} días`;
+}
+
+export function MiProximoTurno({ jornada, persona }: { jornada: Jornada; persona: RefPersona }) {
+  const { planes, hoy, ahora, cargando, error } = jornada;
+  const periodoHoy = fechaPlan(hoy).periodo;
+  const mesHoy = MES_LARGO[hoy.getMonth()];
+  const enPlan = !!buscarFila(planes[periodoHoy], persona);
+  const proximo = cargando || error ? null : proximoTurno(planes, persona, ahora);
+  const horario = proximo?.estado.horario;
+
+  let vacio: { titulo: string; detalle: string } | null = null;
+  if (error) vacio = { titulo: "No se pudo cargar tu horario", detalle: "Vuelve a abrir el inicio en unos minutos." };
+  else if (!cargando && !proximo) {
+    vacio = !planes[periodoHoy]
+      ? { titulo: `El plan de ${mesHoy} aún no está listo`, detalle: "Cuando se guarde, aquí verás tu próximo turno." }
+      : !enPlan
+        ? { titulo: `Aún no apareces en el plan de ${mesHoy}`, detalle: "Avisa a la jefatura para que te incluyan." }
+        : { titulo: `No te quedan turnos en ${mesHoy}`, detalle: "Revisa el mes siguiente en Mi horario." };
+  }
+
+  return (
+    <div className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-start gap-3 px-4 pb-3 pt-4">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-cyan-300">
+          <CalendarClock size={18} strokeWidth={1.9} aria-hidden="true" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-heading font-semibold text-slate-800 dark:text-slate-100">Tu próximo turno</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Tu horario es privado.</p>
+        </div>
+        {proximo && (
+          <span className="shrink-0 rounded-full bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-cyan-300">
+            {cuantoFalta(proximo.fecha, hoy)}
+          </span>
+        )}
+      </div>
+
+      <div className="flex-1 px-4 pb-4">
+        {cargando ? (
+          <div className="space-y-2" aria-hidden="true">
+            <div className="h-5 w-40 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
+            <div className="h-8 w-52 animate-pulse rounded bg-slate-100 dark:bg-slate-800" />
+          </div>
+        ) : proximo && horario ? (
+          <>
+            <p className="text-sm font-medium text-slate-600 first-letter:uppercase dark:text-slate-300">{fechaLarga(proximo.fecha)}</p>
+            <p className="mt-0.5 font-heading text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+              {horario.entrada} – {horario.salida}
+            </p>
+            <p className="mt-1 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+              {proximo.estado.codigo} · {horario.horas} h
+              {(proximo.estado.fin ?? 0) > MIN_DIA && " · sales al día siguiente"}
+            </p>
+            {proximo.estado.permisoParcial && (
+              <p className="mt-2 inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                Permiso de {proximo.estado.permisoParcial.horas} h
+              </p>
+            )}
+          </>
+        ) : vacio && (
+          <>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{vacio.titulo}</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{vacio.detalle}</p>
+          </>
+        )}
+      </div>
+
+      <Link
+        prefetch={false}
+        href="/esdomed-horarios/mi-horario"
+        className="group flex items-center justify-between border-t border-slate-100 px-4 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-800 dark:text-slate-200 dark:hover:bg-slate-800/60"
+      >
+        Ver mi horario del mes
+        <ChevronRight size={15} className="text-slate-300 transition-transform group-hover:translate-x-0.5 dark:text-slate-600" aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
+
+// ── Sección "Tu equipo" (solo admin) ─────────────────────────────────────────
 
 export function EquipoDelDia({ jornada, persona, children }: {
   jornada: Jornada;
@@ -417,7 +488,7 @@ export function EquipoDelDia({ jornada, persona, children }: {
           ) : sinPlan ? (
             <Aviso
               titulo={`El plan de ${labelPeriodo(periodo).toLowerCase()} aún no está publicado`}
-              detalle="Cuando el asistente lo publique, aquí verás quién viene cada día."
+              detalle="Cuando se guarde el plan, aquí verás quién viene cada día."
             />
           ) : (
             <PanelGrupo

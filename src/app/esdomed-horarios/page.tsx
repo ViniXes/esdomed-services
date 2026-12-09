@@ -5,10 +5,11 @@ import { CalendarClock, CalendarDays, CalendarSearch, ArrowRight, Clock, UsersRo
 import { useAuth } from "@/contexts/AuthContext";
 import { labelPeriodo, PERIODO_ACTUAL } from "@/lib/esdomed/plan";
 import { MisVacacionesInicio } from "@/components/esdomed/MisVacacionesInicio";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 
 export default function EsdomedHorariosInicio() {
   const { profile } = useAuth();
-  const puedePlanificar = profile?.role === "asistente_esdomed" || profile?.role === "admin";
+  const puedePlanificar = gestionaHorarios(profile?.role);
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8 sm:py-12">
@@ -42,37 +43,42 @@ export default function EsdomedHorariosInicio() {
           </span>
         </Link>
 
-        <Link prefetch={false}
-          href="/esdomed-horarios/mi-grupo"
-          className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 transition-all hover:border-blue-300 dark:hover:border-[#c9a892]/50 hover:shadow-lg hover:shadow-blue-100/50 dark:hover:shadow-none"
-        >
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#1c1e4d] dark:bg-[var(--color-institutional-navy)] dark:text-[#c9a892]">
-            <UsersRound size={22} />
-          </div>
-          <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">Mi grupo</h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Mira a los compañeros de tu grupo y los turnos de todos en el mes.
-          </p>
-          <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#1c1e4d] dark:text-[#c9a892]">
-            Ver mi grupo <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </Link>
+        {/* Horarios de otras personas: solo el admin. */}
+        {puedePlanificar && (
+          <>
+          <Link prefetch={false}
+            href="/esdomed-horarios/mi-grupo"
+            className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 transition-all hover:border-blue-300 dark:hover:border-[#c9a892]/50 hover:shadow-lg hover:shadow-blue-100/50 dark:hover:shadow-none"
+          >
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#1c1e4d] dark:bg-[var(--color-institutional-navy)] dark:text-[#c9a892]">
+              <UsersRound size={22} />
+            </div>
+            <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">Mi grupo</h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Mira a los compañeros de tu grupo y los turnos de todos en el mes.
+            </p>
+            <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#1c1e4d] dark:text-[#c9a892]">
+              Ver mi grupo <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
 
-        <Link prefetch={false}
-          href="/esdomed-horarios/por-dia"
-          className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 transition-all hover:border-blue-300 dark:hover:border-[#c9a892]/50 hover:shadow-lg hover:shadow-blue-100/50 dark:hover:shadow-none"
-        >
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#1c1e4d] dark:bg-[var(--color-institutional-navy)] dark:text-[#c9a892]">
-            <CalendarSearch size={22} />
-          </div>
-          <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">Personal por día</h2>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Elige un día y mira quién viene de cada grupo, a qué hora y quién tiene permiso.
-          </p>
-          <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#1c1e4d] dark:text-[#c9a892]">
-            Elegir un día <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </Link>
+          <Link prefetch={false}
+            href="/esdomed-horarios/por-dia"
+            className="group relative overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 transition-all hover:border-blue-300 dark:hover:border-[#c9a892]/50 hover:shadow-lg hover:shadow-blue-100/50 dark:hover:shadow-none"
+          >
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-[#1c1e4d] dark:bg-[var(--color-institutional-navy)] dark:text-[#c9a892]">
+              <CalendarSearch size={22} />
+            </div>
+            <h2 className="mt-4 text-base font-bold text-slate-900 dark:text-white">Personal por día</h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Elige un día y mira quién viene de cada grupo, a qué hora y quién tiene permiso.
+            </p>
+            <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-[#1c1e4d] dark:text-[#c9a892]">
+              Elegir un día <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+          </>
+        )}
 
         {puedePlanificar && (
           <Link prefetch={false}

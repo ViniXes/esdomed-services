@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { doc, getDoc } from "@/lib/firestoreMeter";
-import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import type { FilaPlanTrabajo, PermisoTramitePlan, PlanTrabajo, VacacionProgramada } from "@/types";
+import type { FilaPlanTrabajo, PermisoTramitePlan, VacacionProgramada } from "@/types";
+import { leerMisVacaciones, leerPlanes } from "@/lib/esdomed/leerHorario";
+import type { PlanDelMes } from "@/lib/esdomed/miHorario";
 import { permisoDelDia } from "@/lib/esdomed/permisos-plan";
-import { cargarProgramacionVacaciones, esVacacionDe, rangoQuincena } from "@/lib/esdomed/vacaciones";
+import { esVacacionDe, rangoQuincena } from "@/lib/esdomed/vacaciones";
 import {
   describirCelda,
   getHorario,
@@ -34,8 +34,9 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 export default function MiHorarioPage() {
   const { profile } = useAuth();
   const [periodo, setPeriodo] = useState(PERIODO_ACTUAL);
-  const [plan, setPlan] = useState<PlanTrabajo | null>(null);
+  const [plan, setPlan] = useState<PlanDelMes | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [diaSel, setDiaSel] = useState<number | null>(null);
 
   const periodos = useMemo(() => periodosCercanos(11, 2).reverse(), []);
@@ -46,8 +47,8 @@ export default function MiHorarioPage() {
   const [vacacionesAnio, setVacacionesAnio] = useState<{ anio: number; lista: VacacionProgramada[] } | null>(null);
   useEffect(() => {
     let vivo = true;
-    cargarProgramacionVacaciones(anioVista)
-      .then((p) => { if (vivo) setVacacionesAnio({ anio: anioVista, lista: p?.asignaciones ?? [] }); })
+    leerMisVacaciones([anioVista])
+      .then(([p]) => { if (vivo) setVacacionesAnio({ anio: anioVista, lista: p?.asignaciones ?? [] }); })
       .catch(() => { if (vivo) setVacacionesAnio({ anio: anioVista, lista: [] }); });
     return () => { vivo = false; };
   }, [anioVista]);
@@ -55,14 +56,19 @@ export default function MiHorarioPage() {
     ? vacacionesAnio.lista.filter((v) => esVacacionDe(v, { uid: profile.uid, codigoMarcacion: profile.codigoMarcacion ?? "" }))
     : [];
 
+  const rol = profile?.role;
   useEffect(() => {
+    if (!rol) return;
+    let vivo = true;
     setLoading(true);
+    setError(false);
     setDiaSel(null);
-    getDoc(doc(db, "planes_trabajo", periodo))
-      .then((snap) => setPlan(snap.exists() ? ({ id: snap.id, ...snap.data() } as PlanTrabajo) : null))
-      .catch(() => setPlan(null))
-      .finally(() => setLoading(false));
-  }, [periodo]);
+    leerPlanes([periodo], rol)
+      .then((planes) => { if (vivo) setPlan(planes[periodo] ?? null); })
+      .catch(() => { if (vivo) { setPlan(null); setError(true); } })
+      .finally(() => { if (vivo) setLoading(false); });
+    return () => { vivo = false; };
+  }, [periodo, rol]);
 
   const { anio, mes } = parsePeriodo(periodo);
   const dias = diasDelMesArray(anio, mes);
@@ -138,7 +144,7 @@ export default function MiHorarioPage() {
           <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
         </div>
       ) : !fila ? (
-        <EmptyState tienePlan={!!plan} tieneCodigo={!!profile?.codigoMarcacion} />
+        <EmptyState error={error} tienePlan={!!plan} tieneCodigo={!!profile?.codigoMarcacion} />
       ) : (
         <>
           {/* Resumen */}
@@ -441,25 +447,29 @@ function ResumenCard({
   );
 }
 
-function EmptyState({ tienePlan, tieneCodigo }: { tienePlan: boolean; tieneCodigo: boolean }) {
+function EmptyState({ error, tienePlan, tieneCodigo }: { error: boolean; tienePlan: boolean; tieneCodigo: boolean }) {
   return (
     <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-6 py-12 text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800 text-slate-400">
         <CalendarClock size={24} />
       </div>
       <p className="mt-4 text-sm font-semibold text-slate-700 dark:text-slate-200">
-        {!tienePlan
+        {error
+          ? "No se pudo cargar tu horario"
+          : !tienePlan
           ? "Aún no hay un plan publicado para este mes"
           : !tieneCodigo
             ? "Tu usuario no tiene código de marcación"
             : "No apareces en el plan de este mes"}
       </p>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-        {!tienePlan
-          ? "Cuando el asistente administrativo publique el rol del mes, aquí verás tus turnos."
+        {error
+          ? "Revisa tu conexión y vuelve a elegir el mes."
+          : !tienePlan
+          ? "Cuando la jefatura publique el rol del mes, aquí verás tus turnos."
           : !tieneCodigo
             ? "Pídele al administrador que registre tu código de marcación para vincular tu horario."
-            : "Verifica con el asistente administrativo que tu fila esté incluida en el plan."}
+            : "Verifica con la jefatura que tu fila esté incluida en el plan."}
       </p>
     </div>
   );

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { collection, query, orderBy, getDocs, getDoc, doc, updateDoc, runTransaction, Timestamp, limit, where, deleteField, type QueryConstraint } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { gestionaHorarios } from "@/lib/accesoHorarios";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle, CalendarCheck, CheckCircle2, ChevronRight, Inbox, List, MessageSquareText,
@@ -69,8 +70,8 @@ const SELECT_CLS =
 
 function GestionTramites() {
   const { user, profile } = useAuth();
-  // Los permisos personales (A1/A2) los aprueba o rechaza solo el admin; el
-  // asistente administrativo resuelve los demás trámites (firestore.rules valida lo mismo).
+  // Hoy solo entra el admin, que resuelve todo. La distinción se conserva por si
+  // otro rol vuelve a revisar trámites: los permisos personales son solo del admin.
   const puedeResolver = (t: Pick<TramitePersonal, "categoria">) => profile?.role === "admin" || !esPermisoPersonal(t);
   const [vista, setVista] = useState<"pendientes" | "buscar">("pendientes");
 
@@ -1159,13 +1160,15 @@ function TablaTramites({ items, onAbrir, puedeResolver }: {
 }
 
 
-// Gestión de Trámites ve los trámites de TODO el personal: solo el admin y el
-// asistente ESDOMED (igual que firestore.rules). El resto del personal ve solo
-// los suyos en Mis trámites; si abre esta dirección a mano, vuelve al panel.
+// Gestión de Trámites ve los trámites de TODO el personal (permisos,
+// incapacidades y cambios de turno con sus fechas): solo el admin, igual que
+// firestore.rules. El resto, incluido el asistente administrativo desde el
+// 2026-12-09, ve solo los suyos en Mis trámites; si abre esta dirección a mano,
+// vuelve al panel.
 export default function AprobacionTramitesPage() {
   const { profile, loading } = useAuth();
   const router = useRouter();
-  const permitido = profile?.role === "admin" || profile?.role === "asistente_esdomed";
+  const permitido = gestionaHorarios(profile?.role);
   useEffect(() => {
     if (!loading && !permitido) router.replace("/dashboard");
   }, [loading, permitido, router]);

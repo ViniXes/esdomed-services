@@ -16,7 +16,9 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { doc, getDoc } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import type { PlanTrabajo, TramitePersonal, UserProfile } from "@/types";
+import type { TramitePersonal, UserProfile } from "@/types";
+import { leerPlanes } from "@/lib/esdomed/leerHorario";
+import type { PlanDelMes } from "@/lib/esdomed/miHorario";
 import { filaDeUsuario } from "@/lib/esdomed/plan";
 import { admiteControlLicencia, datosControlLicencia, esperaAprobacionParaLicencia } from "@/lib/tramites/controlLicencia";
 import { periodosParaTramos, tramosDelPermiso, type TramoLicencia } from "@/lib/tramites/tramosLicencia";
@@ -89,19 +91,14 @@ function ControlLicenciaVista() {
 
       // Planes de los meses que tocan los permisos de varios turnos. Si uno no
       // se puede leer, ese permiso sale en un solo control, como antes.
-      const planes = new Map<string, PlanTrabajo | null>();
-      await Promise.all(
-        [...new Set(tramites.flatMap(periodosParaTramos))].map(async (p) => {
-          const s = await getDoc(doc(db, "planes_trabajo", p)).catch(() => null);
-          planes.set(p, s?.exists() ? ({ id: s.id, ...s.data() } as PlanTrabajo) : null);
-        }),
-      );
+      const planes: Record<string, PlanDelMes | null> =
+        await leerPlanes(tramites.flatMap(periodosParaTramos), profile.role).catch(() => ({}));
 
       const leidos = tramites.map((t) => {
         const empleado = empleados.get(t.empleadoId) ?? { uid: t.empleadoId, nombre: t.empleadoNombre };
         const filas = Object.fromEntries(
           periodosParaTramos(t).map((p) => {
-            const plan = planes.get(p);
+            const plan = planes[p];
             return [p, plan ? filaDeUsuario(plan, empleado) : undefined];
           }),
         );

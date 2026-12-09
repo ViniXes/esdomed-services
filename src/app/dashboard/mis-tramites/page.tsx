@@ -8,11 +8,13 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage
 import { db, storage } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { FileText, Plus, Upload, X, CheckCircle2, Clock, File, Pencil, AlertTriangle, Paperclip, Printer, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2, Repeat, Lock } from "lucide-react";
-import type { UserProfile, TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal, PlanTrabajo, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
+import type { UserProfile, TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { getHorario, esMarcaEspecial, labelMarca } from "@/lib/esdomed/horarios";
 import { filaDeUsuario, formatPeriodo, labelPeriodo, parsePeriodo, PERIODO_ACTUAL } from "@/lib/esdomed/plan";
 import { esPermisoPersonal, minutosDeEtiqueta } from "@/lib/esdomed/permisos-plan";
+import { leerPlanes } from "@/lib/esdomed/leerHorario";
+import type { PlanDelMes } from "@/lib/esdomed/miHorario";
 import { fechaCorta, formatoDinero } from "@/lib/inconsistenciasMarcacion/analisis";
 import { rutaHojaInconsistencia } from "@/lib/inconsistenciasMarcacion/formato";
 import { faltaRecibidoRrhh } from "@/lib/tramitesPersonal";
@@ -172,7 +174,7 @@ function MisTramitesVista() {
   const [feedback, setFeedback] = useState<{ tipo: "exito" | "error"; mensaje: string } | null>(null);
 
   // Selector de turnos (paso 2 de permisos A1/A2)
-  const [planes, setPlanes] = useState<Record<string, PlanTrabajo | null> | null>(null);
+  const [planes, setPlanes] = useState<Record<string, PlanDelMes | null> | null>(null);
   const [cargandoPlanes, setCargandoPlanes] = useState(false);
   const [periodoSel, setPeriodoSel] = useState(PERIODO_ACTUAL);
   const [diasSel, setDiasSel] = useState<number[]>([]);
@@ -267,19 +269,13 @@ function MisTramitesVista() {
   const esPermiso = REQUIERE_APROBACION(categoria);
   const totalPasos = esPermiso ? 3 : 2;
 
-  // ── Carga puntual de los planes (3 lecturas, solo al entrar al selector) ──
+  // ── Carga puntual de los planes (solo al entrar al selector): a quien no es
+  // admin le llega únicamente su fila de cada mes. ──
   const cargarPlanes = async () => {
     if (planes || cargandoPlanes) return;
     setCargandoPlanes(true);
     try {
-      const out: Record<string, PlanTrabajo | null> = {};
-      await Promise.all(
-        PERIODOS_WIZARD.map(async (p) => {
-          const snap = await getDoc(doc(db, "planes_trabajo", p));
-          out[p] = snap.exists() ? ({ id: snap.id, ...snap.data() } as PlanTrabajo) : null;
-        }),
-      );
-      setPlanes(out);
+      setPlanes(await leerPlanes(PERIODOS_WIZARD, profile?.role));
     } catch (err) {
       console.error("No se pudieron cargar los planes de trabajo", err);
       setPlanes({});
