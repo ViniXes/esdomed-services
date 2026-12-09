@@ -8,17 +8,17 @@ import { useAuth } from "@/contexts/AuthContext";
 import type { UserProfile } from "@/types";
 import { esEnMemoria, fechaBajaCorta } from "@/lib/bajaUsuarios";
 import { EvaluacionesPersonal } from "@/components/personal/EvaluacionesPersonal";
-import { ArrowLeft, Award, ClipboardCheck, IdCard, TriangleAlert, UserRound } from "lucide-react";
+import { ArrowLeft, Award, CalendarRange, ClipboardCheck, IdCard, TriangleAlert, UserRound } from "lucide-react";
 
 // Ficha de un empleado ESDOMED, con el archivero repartido en pestañas:
-// evaluaciones, amonestaciones y diplomas/certificados (ver EvaluacionesPersonal). El admin puede abrir la ficha de cualquiera; el
+// evaluaciones, E. Semestral, amonestaciones y diplomas/certificados (ver EvaluacionesPersonal). El admin puede abrir la ficha de cualquiera; el
 // resto del personal ESDOMED solo la suya — no es ético que vean las notas de
 // un compañero (ver firestore.rules: evaluaciones_personal).
 
 const ROLES_PERMITIDOS = new Set(["esdomed", "asistente_esdomed", "admin"]);
 
 type Persona = Pick<UserProfile, "uid" | "nombre" | "email" | "codigoMarcacion" | "puesto" | "role" | "activo" | "baja">;
-type Tab = "datos" | "evaluaciones" | "amonestaciones" | "diplomas";
+type Tab = "datos" | "evaluaciones" | "semestral" | "amonestaciones" | "diplomas";
 
 export default function FichaEmpleadoPage({ params }: { params: Promise<{ uid: string }> }) {
   const { uid } = use(params);
@@ -98,6 +98,7 @@ export default function FichaEmpleadoPage({ params }: { params: Promise<{ uid: s
           { id: "evaluaciones", label: "Evaluaciones", icon: ClipboardCheck },
           { id: "amonestaciones", label: "Amonestaciones", icon: TriangleAlert },
           { id: "diplomas", label: "Diplomas y certificados", icon: Award },
+          { id: "semestral", label: "E. Semestral", icon: CalendarRange },
         ] as { id: Tab; label: string; icon: typeof UserRound }[]).map((t) => (
           <button
             key={t.id}
@@ -125,6 +126,9 @@ export default function FichaEmpleadoPage({ params }: { params: Promise<{ uid: s
 
       {tab === "evaluaciones" && (
         <EvaluacionesPersonal key="evaluacion" categoria="evaluacion" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} />
+      )}
+      {tab === "semestral" && (
+        <EvaluacionesPersonal key="semestral" categoria="semestral" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} />
       )}
       {tab === "amonestaciones" && (
         <EvaluacionesPersonal key="amonestacion" categoria="amonestacion" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} />

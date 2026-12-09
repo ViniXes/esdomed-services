@@ -41,14 +41,34 @@ export const CATEGORIAS_ARCHIVO_PERSONAL: Record<CategoriaArchivoPersonal, {
     vacioAdmin: "Los diplomas y certificados que subas aquí quedan permanentes en el expediente.",
     vacioEmpleado: "Aquí verás los diplomas y certificados que ESDOMED suba a tu expediente.",
   },
+  semestral: {
+    pestana: "E. Semestral",
+    tipos: ["Evaluación semestral"],
+    ejemploTipo: "Ej. Evaluación semestral ENE - JUN 2026",
+    conNota: false,
+    vacio: "Sin evaluaciones semestrales",
+    vacioAdmin: "Las evaluaciones semestrales que guardes aquí (o con \"Guardar en ficha\") quedan en el expediente.",
+    vacioEmpleado: "Aquí verás tus evaluaciones semestrales.",
+  },
 };
+
+/** Marca de las copias que deja "Guardar en ficha" de Evaluación del desempeño. */
+const ORIGEN_SEMESTRAL = "evaluacion_desempeno";
+const TIPO_SEMESTRAL = /semestral|desempe[nñ]o/i;
 
 /**
  * Pestaña de una entrada. Las registradas antes de las pestañas no traen
  * `categoria`: si el tipo dice "amonestación" va a Amonestaciones y si no, a
  * Evaluaciones (eran las únicas dos opciones).
+ *
+ * E. Semestral (pedido del usuario, 2026-12-09): las copias de "Guardar en
+ * ficha" y lo que tenga un tipo "semestral" o "desempeño" van ahí aunque se
+ * hayan guardado como "evaluacion". No se reescribe ningún registro: se deduce
+ * aquí.
  */
-export function categoriaDeEntrada(e: Pick<EvaluacionPersonal, "categoria" | "tipo">): CategoriaArchivoPersonal {
+export function categoriaDeEntrada(e: Pick<EvaluacionPersonal, "categoria" | "tipo" | "origen">): CategoriaArchivoPersonal {
+  if (e.categoria === "semestral" || e.origen === ORIGEN_SEMESTRAL) return "semestral";
+  if ((!e.categoria || e.categoria === "evaluacion") && TIPO_SEMESTRAL.test(e.tipo ?? "")) return "semestral";
   if (e.categoria) return e.categoria;
   return /amonestaci[oó]n/i.test(e.tipo ?? "") ? "amonestacion" : "evaluacion";
 }

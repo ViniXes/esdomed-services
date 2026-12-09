@@ -1902,18 +1902,20 @@ export interface TramitePersonal {
 // (ej. Norma Técnica de Hechos Vitales) y amonestaciones por algún
 // procedimiento. Solo el admin registra/elimina; cada empleado consulta
 // únicamente las suyas (ver firestore.rules, colección evaluaciones_personal).
-export type CategoriaArchivoPersonal = "evaluacion" | "amonestacion" | "diploma";
+// "semestral" = pestaña E. Semestral: las evaluaciones semestrales (ver categoriaDeEntrada).
+export type CategoriaArchivoPersonal = "evaluacion" | "amonestacion" | "diploma" | "semestral";
 
 export interface EvaluacionPersonal {
   id?: string;
   empleadoId: string;
   empleadoNombre: string;
-  // Pestaña de la ficha donde se muestra (evaluacion | amonestacion | diploma). Las entradas anteriores no lo traen:
+  // Pestaña de la ficha donde se muestra (evaluacion | amonestacion | diploma | semestral). Las entradas anteriores no lo traen:
   // se deduce con categoriaDeEntrada() en src/lib/evaluacionesPersonal.ts.
   categoria?: CategoriaArchivoPersonal;
   tipo: string; // catálogo abierto, ver CATEGORIAS_ARCHIVO_PERSONAL en src/lib/evaluacionesPersonal.ts
   notas?: string;
   nota?: number; // calificación 0–10, solo evaluaciones (mínimo para aprobar: NOTA_MINIMA_EVALUACION = 7)
+  origen?: string; // quién lo generó (p. ej. "evaluacion_desempeno" = copia de la evaluación semestral)
   notaPorRevisar?: boolean; // se reemplazó el archivo después de poner la nota: el admin debe confirmarla o corregirla
   archivos?: AdjuntoBitacora[];
   fecha: Date; // fecha de la evaluación/amonestación (no necesariamente hoy)
