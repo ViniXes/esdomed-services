@@ -99,8 +99,8 @@ export async function POST(req: NextRequest) {
   if (!cargosValidos.has(cargo)) return NextResponse.json({ error: "Selecciona el cargo o función." }, { status: 400 });
   if (especialidad && !especialidadesValidas.has(especialidad)) return NextResponse.json({ error: "Selecciona una especialidad válida." }, { status: 400 });
   if (!esResidente || !yaTuvoUsuario) return NextResponse.json({ error: "Completa las preguntas de usuario previo y residencia." }, { status: 400 });
-  if (!servicio) return NextResponse.json({ error: "Indica el servicio al que será asignado." }, { status: 400 });
-  if (!serviciosExtraValidos.has(servicio) && !(await obtenerServiciosHabilitados()).has(servicio)) {
+  // El servicio es opcional: puede quedar en blanco.
+  if (servicio && !serviciosExtraValidos.has(servicio) && !(await obtenerServiciosHabilitados()).has(servicio)) {
     return NextResponse.json({ error: "Selecciona uno de los servicios habilitados en ESDOMED." }, { status: 400 });
   }
   if (!jefaturasAutorizadorasValidas.has(autorizadoPor)) {
