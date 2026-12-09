@@ -104,7 +104,8 @@ function prepararPayloadSIMMOW(datos: DatosSimmow, advertencias: string[]): Payl
   const edadSoloAnios = soloNumeros(datos.EDAD_ANIOS || "");
 
   return {
-    tipo_doc: datos.TIPO_DOCUMENTO_VALOR || "1",
+    // Sin número (extranjero sin DUI) el tipo queda en blanco: SIMMOW solo recibe DUI.
+    tipo_doc: datos.TIPO_DOCUMENTO_VALOR || (datos.NUM_DOCUMENTO ? "1" : ""),
     num_doc: limpiarNumeroIdentificacionSIMMOW(datos.NUM_DOCUMENTO),
 
     tipo_afiliacion: datos.TIPO_AFILIACION_VALOR || "",

@@ -1438,6 +1438,65 @@ function completarTipoAfiliacionEnvuelta(doc: DocumentoExtraido, valorLeido: str
   return valorLeido;
 }
 
+// ─── Documento de identidad: SIMMOW solo recibe DUI ────────────────────────
+
+/**
+ * ¿El texto entre «Tipo documento:» y «Tipo de afiliación:» corresponde a un DUI?
+ * El DUI viene solo como número (8 dígitos + verificador) o con «Documento Único de
+ * Identidad»; un extranjero trae «Otros», «Pasaporte», carné de residente… con su propio
+ * número, que SIMMOW no acepta (su casilla es de DUI).
+ */
+export function esSegmentoDocumentoDui(segmento: string): boolean {
+  const s = sinAcentos(segmento).trim().toLowerCase();
+  if (!s) return true;
+  if (/pasaporte|otros?\b|carn|residen|partida|licencia|extranjer|minoridad|cedula/.test(s)) return false;
+  if (/[a-z]/.test(s)) return /dui|unico|identidad|responsable/.test(s);
+  return /^\d{8,9}$/.test(s.replace(/\D/g, ""));
+}
+
+/**
+ * Fecha con la etiqueta dada cuando el PDF la parte en dos líneas: «26/ 11/» junto a la etiqueta
+ * y «2026» una línea más abajo, en la misma columna. Devuelve DD/MM/AAAA o "".
+ */
+function extraerFechaPartidaPorCoordenadas(doc: DocumentoExtraido, etiqueta: RegExp): string {
+  const ubicada = buscarItem(doc, etiqueta);
+  if (!ubicada) return "";
+  const { pagina, item } = ubicada;
+  const fila = pagina.items
+    .filter((it) => Math.abs(it.y - item.y) <= 3 && it.x >= item.x + item.w - 1)
+    .sort((a, b) => a.x - b.x);
+
+  const partes: { str: string; x: number }[] = [];
+  let limite = Infinity;
+  for (const it of fila) {
+    if (/^[\d/]+$/.test(it.str.trim())) partes.push(it);
+    else {
+      limite = it.x;
+      break;
+    }
+  }
+  if (!partes.length) return "";
+
+  const arriba = partes.map((p) => p.str.trim()).join("");
+  const completa = arriba.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (completa) return completa[1] + "/" + completa[2] + "/" + completa[3];
+
+  const diaMes = arriba.match(/^(\d{1,2})\/(\d{1,2})\/?$/);
+  if (!diaMes) return "";
+  const inicio = partes[0].x;
+  const abajo = pagina.items
+    .filter(
+      (it) =>
+        item.y - it.y >= 4 &&
+        item.y - it.y <= 18 &&
+        it.x >= inicio - 3 &&
+        it.x < limite - 1 &&
+        /^\d{4}$/.test(it.str.trim())
+    )
+    .sort((a, b) => b.y - a.y);
+  return abajo.length ? diaMes[1] + "/" + diaMes[2] + "/" + abajo[0].str.trim() : "";
+}
+
 // ─── Extractor principal ────────────────────────────────────────────────────
 
 export function extraerFieh(doc: DocumentoExtraido): ResultadoExtraccion {
@@ -1464,6 +1523,22 @@ export function extraerFieh(doc: DocumentoExtraido): ResultadoExtraccion {
   }
   datos.NUM_DOCUMENTO = soloNumeros(numDocumento);
   datos.TIPO_DOCUMENTO_VALOR = tipoDocumentoValor(datos.TIPO_DOCUMENTO);
+
+  // SIMMOW solo recibe DUI: un extranjero con otro documento («Otros», pasaporte, carné…) deja el
+  // tipo y el número en blanco. Sin esto, una cifra del pie del PDF se escribía como DUI.
+  const segmentoDocumento = plano.match(/Tipo\s+documento:\s*(.*?)\s*Tipo\s+de\s/i)?.[1];
+  const sinDui =
+    (segmentoDocumento !== undefined && !esSegmentoDocumentoDui(segmentoDocumento)) ||
+    datos.TIPO_DOCUMENTO_VALOR === "2";
+  if (sinDui) {
+    const quedo = (segmentoDocumento || datos.TIPO_DOCUMENTO || "").replace(/[\d\s-]+$/, "").trim();
+    advertencias.push(
+      "Documento" + (quedo ? " «" + quedo + "»" : "") + " no es DUI: tipo y número quedan en blanco (SIMMOW solo recibe DUI)."
+    );
+    datos.TIPO_DOCUMENTO = "";
+    datos.TIPO_DOCUMENTO_VALOR = "";
+    datos.NUM_DOCUMENTO = "";
+  }
 
   // "Tipo de afiliación:" a veces se parte en dos líneas visuales en el PDF
   // ("Tipo de" ... "afiliación:"), quedando el valor entre ambas mitades. El
@@ -1589,14 +1664,15 @@ export function extraerFieh(doc: DocumentoExtraido): ResultadoExtraccion {
   datos.RETORNO_HACIA = seguimiento.retorno;
   if (seguimiento.advertencia) advertencias.push(seguimiento.advertencia);
 
-  datos.FECHA_INGRESO = buscar(
-    plano,
-    /Fecha\s+de\s+ingreso:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i
-  );
+  // La fecha puede venir partida: «26/ 11/» junto a la etiqueta y el año «2026» en la línea de abajo.
+  datos.FECHA_INGRESO =
+    buscar(plano, /Fecha\s+de\s+ingreso:\s*(\d{1,2}\/\s*\d{1,2}\/\s*\d{4})/i).replace(/\s+/g, "") ||
+    extraerFechaPartidaPorCoordenadas(doc, /Fecha de ingreso:/i);
+  // La hora también puede traer espacios: «08: 22 AM».
   datos.HORA_INGRESO = buscar(
     plano,
-    /Hora\s+de\s+ingreso:\s*([0-9]{1,2}:[0-9]{2}\s*(?:AM|PM)?)/i
-  );
+    /Hora\s+de\s+ingreso:\s*(\d{1,2}:\s*\d{2}\s*(?:AM|PM)?)/i
+  ).replace(/:\s+/, ":");
 
   const dxIngreso = plano.match(
     /Diagn[oó]stico\s+de\s+ingreso:\s*"?(.+?)"?\s*C[oó]digo\s+CIE-10:\s*([A-Z]\d{2}(?:\.\d{1,2})?)/i
@@ -1706,7 +1782,9 @@ export function extraerFieh(doc: DocumentoExtraido): ResultadoExtraccion {
     camposNoEncontrados.push("MOTIVO_ALTA_VALOR");
   }
 
-  datos.FECHA_EGRESO = buscar(plano, /Fecha\s+de\s+egreso:\s*(\d{1,2}\/\d{1,2}\/\d{4})/i);
+  datos.FECHA_EGRESO =
+    buscar(plano, /Fecha\s+de\s+egreso:\s*(\d{1,2}\/\s*\d{1,2}\/\s*\d{4})/i).replace(/\s+/g, "") ||
+    extraerFechaPartidaPorCoordenadas(doc, /Fecha de egreso:/i);
 
   // "Hora de egreso:" puede partirse ("Hora de" ... "egreso:"), con el valor
   // quedando ANTES del segundo tramo. Se busca primero la forma contigua y,
@@ -1754,6 +1832,7 @@ export function extraerFieh(doc: DocumentoExtraido): ResultadoExtraccion {
 
   // Validación de obligatorios
   OBLIGATORIOS.forEach(([campo, msg]) => {
+    if (campo === "NUM_DOCUMENTO" && sinDui) return;
     if (!datos[campo]) {
       advertencias.push(msg);
       if (!camposNoEncontrados.includes(campo)) camposNoEncontrados.push(campo);
