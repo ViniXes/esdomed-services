@@ -83,9 +83,15 @@ interface Props {
   puedeGestionar: boolean;
   /** Pestaña de la ficha: evaluaciones, amonestaciones o diplomas/certificados. */
   categoria: CategoriaArchivoPersonal;
+  /** Año que se muestra ("2027") o TODOS_LOS_ANIOS. Lo guarda la ficha, así se conserva al cambiar de pestaña. */
+  anio: string;
+  onAnio: (anio: string) => void;
 }
 
-export function EvaluacionesPersonal({ empleadoId, empleadoNombre, puedeGestionar, categoria }: Props) {
+/** Valor del selector de año para ver todo el archivero. */
+export const TODOS_LOS_ANIOS = "todos";
+
+export function EvaluacionesPersonal({ empleadoId, empleadoNombre, puedeGestionar, categoria, anio, onAnio }: Props) {
   const { user, profile } = useAuth();
   const cfg = CATEGORIAS_ARCHIVO_PERSONAL[categoria];
 
@@ -155,6 +161,18 @@ export function EvaluacionesPersonal({ empleadoId, empleadoNombre, puedeGestiona
     setArchivos((prev) => [...prev, ...validos.slice(0, Math.max(0, espacio))]);
     if (rechazados.length) setError(`No se agregó: ${rechazados.join("; ")}.`);
   };
+
+  // Filtro por año de la fecha del registro (la que se muestra en cada tarjeta).
+  // Se ofrecen los años que tienen algo en esta pestaña, más el actual y el elegido.
+  const anioActual = hoyInput().slice(0, 4);
+  const anios = [...new Set([
+    anioActual,
+    ...(anio !== TODOS_LOS_ANIOS ? [anio] : []),
+    ...(entradas ?? []).map((e) => String(e.fecha.getFullYear())),
+  ])].sort((a, b) => b.localeCompare(a));
+  const visibles = entradas === null || anio === TODOS_LOS_ANIOS
+    ? entradas
+    : entradas.filter((e) => String(e.fecha.getFullYear()) === anio);
 
   const quitarArchivo = (idx: number) => setArchivos((prev) => prev.filter((_, i) => i !== idx));
 
@@ -254,6 +272,19 @@ export function EvaluacionesPersonal({ empleadoId, empleadoNombre, puedeGestiona
 
   return (
     <div className="space-y-4">
+      <div className="flex items-center justify-end gap-2">
+        <label htmlFor={`anio-${categoria}`} className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Año</label>
+        <select
+          id={`anio-${categoria}`}
+          value={anio}
+          onChange={(e) => onAnio(e.target.value)}
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        >
+          {anios.map((a) => <option key={a} value={a}>{a}</option>)}
+          <option value={TODOS_LOS_ANIOS}>Todos los años</option>
+        </select>
+      </div>
+
       {puedeGestionar && (
         <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-100 dark:border-slate-800 p-3 space-y-2.5">
           <div className={`grid grid-cols-1 gap-2.5 ${cfg.conNota ? "sm:grid-cols-[1fr_10rem_7rem]" : "sm:grid-cols-[1fr_10rem]"}`}>
@@ -358,6 +389,15 @@ export function EvaluacionesPersonal({ empleadoId, empleadoNombre, puedeGestiona
         <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-400">
           <Loader2 size={16} className="animate-spin" /> Cargando…
         </div>
+      ) : entradas.length > 0 && visibles?.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
+          <ClipboardCheck size={28} className="text-slate-300 dark:text-slate-600" />
+          <p className="text-sm font-medium text-slate-500">Nada registrado en {anio}</p>
+          <button type="button" onClick={() => onAnio(TODOS_LOS_ANIOS)}
+            className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+            Ver todos los años
+          </button>
+        </div>
       ) : entradas.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-2 py-8 text-center">
           <ClipboardCheck size={28} className="text-slate-300 dark:text-slate-600" />
@@ -368,7 +408,7 @@ export function EvaluacionesPersonal({ empleadoId, empleadoNombre, puedeGestiona
         </div>
       ) : (
         <ul className="space-y-3">
-          {entradas.map((e) => (
+          {(visibles ?? []).map((e) => (
             <li key={e.id} className="rounded-xl border border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5">
               <div className="flex items-start justify-between gap-2 flex-wrap">
                 <div className="min-w-0">

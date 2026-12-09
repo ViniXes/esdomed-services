@@ -27,6 +27,8 @@ export default function FichaEmpleadoPage({ params }: { params: Promise<{ uid: s
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<Tab>("datos");
+  // Año del archivero (selector de cada pestaña; arranca en el año en curso).
+  const [anio, setAnio] = useState(() => String(new Date().getFullYear()));
 
   const rolPermitido = !!profile?.role && ROLES_PERMITIDOS.has(profile.role);
   const esAdmin = profile?.role === "admin";
@@ -125,16 +127,16 @@ export default function FichaEmpleadoPage({ params }: { params: Promise<{ uid: s
       )}
 
       {tab === "evaluaciones" && (
-        <EvaluacionesPersonal key="evaluacion" categoria="evaluacion" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} />
+        <EvaluacionesPersonal key="evaluacion" categoria="evaluacion" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} anio={anio} onAnio={setAnio} />
       )}
       {tab === "semestral" && (
-        <EvaluacionesPersonal key="semestral" categoria="semestral" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} />
+        <EvaluacionesPersonal key="semestral" categoria="semestral" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} anio={anio} onAnio={setAnio} />
       )}
       {tab === "amonestaciones" && (
-        <EvaluacionesPersonal key="amonestacion" categoria="amonestacion" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} />
+        <EvaluacionesPersonal key="amonestacion" categoria="amonestacion" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} anio={anio} onAnio={setAnio} />
       )}
       {tab === "diplomas" && (
-        <EvaluacionesPersonal key="diploma" categoria="diploma" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} />
+        <EvaluacionesPersonal key="diploma" categoria="diploma" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} anio={anio} onAnio={setAnio} />
       )}
     </div>
   );
