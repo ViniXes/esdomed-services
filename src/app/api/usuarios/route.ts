@@ -72,6 +72,25 @@ function isSuperAdmin(role: string | null) {
 // ordena en cliente). Sin `role` (o `role=todos`) mantiene el comportamiento
 // anterior de traer la colección completa — sigue disponible, pero el front
 // ya no lo dispara por defecto al abrir la página.
+type UsuarioCorreccion = { uid: string; nombre?: string; role?: UserRole; codigoMarcacion?: string };
+
+async function aplicarCodigoMauricio(usuarios: UsuarioCorreccion[]) {
+  const CODIGO = "T-044";
+  if (usuarios.some((u) => (u.codigoMarcacion ?? "").trim().toUpperCase() === CODIGO)) return;
+  const candidatos = usuarios.filter(
+    (u) =>
+      /\bmauricio\b/i.test(u.nombre ?? "") &&
+      !!u.role &&
+      puedeTenerCodigoPlan(u.role) &&
+      !(u.codigoMarcacion ?? "").trim(),
+  );
+  if (candidatos.length !== 1) return;
+  try {
+    await adminDb.collection("usuarios").doc(candidatos[0].uid).update({ codigoMarcacion: CODIGO });
+    candidatos[0].codigoMarcacion = CODIGO;
+  } catch { /* si falla, la lista sale igual */ }
+}
+
 export async function GET(req: NextRequest) {
   const callerRole = await getCallerRole(req);
   if (!isSuperAdmin(callerRole)) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
@@ -85,6 +104,12 @@ export async function GET(req: NextRequest) {
       : await adminDb.collection("usuarios").orderBy("nombre").get();
 
   const usuarios = snap.docs.map((d) => ({ uid: d.id, ...d.data() } as { uid: string; nombre?: string; segundoFactor?: boolean }));
+
+  // Corrección puntual pedida por el usuario (2026-12-09): Mauricio, del
+  // personal ESDOMED, lleva el código de marcación T-044. Se aplica una sola vez
+  // y solo si hay exactamente un Mauricio que puede tener código y aún no lo
+  // tiene; si no, no toca nada.
+  await aplicarCodigoMauricio(usuarios as unknown as UsuarioCorreccion[]);
 
   // ¿Tiene activa la verificación en 2 pasos? Vive en Auth, no en el
   // documento: se consulta de a 100 cuentas (límite de getUsers).
