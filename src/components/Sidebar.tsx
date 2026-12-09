@@ -510,6 +510,19 @@ export function Sidebar({
   // "Reposición de incapacidad" parta en dos líneas.
   const desktopSidebarWidth = variant === "portal" ? "w-[18.5rem]" : "w-60";
   const mobileDrawerWidth = variant === "portal" ? "w-72" : "w-64";
+  // Embebido en PULSO (iframe del menú «ESDOMED Services»): PULSO pone su
+  // propio menú, así que aquí no se dibuja el lateral ni la barra móvil.
+  const [embebido, setEmbebido] = useState(false);
+  useEffect(() => {
+    let dentro = false;
+    try {
+      dentro = window.self !== window.top;
+    } catch {
+      dentro = true;
+    }
+    setEmbebido(dentro);
+    document.documentElement.classList.toggle("embebido", dentro);
+  }, []);
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -584,6 +597,8 @@ export function Sidebar({
     variant,
     regreso,
   };
+
+  if (embebido) return null;
 
   return (
     <>

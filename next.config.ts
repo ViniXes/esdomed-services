@@ -27,6 +27,12 @@ const nextConfig: NextConfig = {
       // Catálogo de códigos de marcación (JSON estático de /public): sin esto
       // se revalida en cada visita a la página de usuarios (1 día de caché).
       { source: "/esdomed/marcacion.json", headers: [{ key: "Cache-Control", value: "public, max-age=86400" }] },
+      // Solo PULSO (y la propia app) pueden mostrar services dentro de un iframe
+      // (menú «ESDOMED Services» de PULSO). Bloquea el clickjacking desde otros sitios.
+      {
+        source: "/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'self' https://perc-hnes.vercel.app" }],
+      },
     ];
   },
 };

@@ -244,6 +244,8 @@ html, body {
 /* Alto de la barra móvil fija (h-14 = 3.5rem) + su propio espacio seguro superior;
    lo usan los layouts para que el contenido no quede oculto bajo la barra. */
 .pt-mobile-bar { padding-top: calc(3.5rem + env(safe-area-inset-top)); }
+/* Embebido en PULSO: sin barra móvil propia (ver Sidebar). */
+html.embebido .pt-mobile-bar { padding-top: 0; }
 
 .font-heading {
   font-family: var(--font-heading), system-ui, sans-serif;
