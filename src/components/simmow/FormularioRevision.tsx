@@ -12,6 +12,7 @@ import {
 } from "@/lib/simmow/catalogoSimmow";
 import { EstablecimientoCombobox } from "./EstablecimientoCombobox";
 import { MedicoCombobox } from "./MedicoCombobox";
+import { ProcedimientoCombobox } from "./ProcedimientoCombobox";
 import styles from "./FormularioRevision.module.css";
 
 interface Props {
@@ -106,9 +107,15 @@ export function FormularioRevision({ datos, camposNoEncontrados, onChange }: Pro
         <td className={styles.label}>&nbsp;&nbsp;Operación / Intervención Quirúrgica ({num})</td>
         <td className={styles.cell}>
           &nbsp;Código:
-          {texto(campoCodigo, styles.codigo)}
-          &nbsp;&nbsp;
-          {areaTexto(campoTexto, styles.dx)}
+          <ProcedimientoCombobox
+            codigo={v(campoCodigo)}
+            texto={v(campoTexto)}
+            codigoClassName={styles.codigo + marcarFaltante(campoCodigo)}
+            textoClassName={styles.dx + marcarFaltante(campoTexto)}
+            onChange={(codigoNuevo, textoNuevo) =>
+              onChange({ [campoCodigo]: codigoNuevo, [campoTexto]: textoNuevo } as Partial<DatosSimmow>)
+            }
+          />
           &nbsp;Fecha&nbsp;&nbsp;
           {texto(campoFecha, styles.fecha)}
           <br />
