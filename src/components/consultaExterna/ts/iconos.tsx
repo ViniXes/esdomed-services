@@ -1,8 +1,8 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
   Activity, BatteryCharging, CalendarCheck, CalendarClock, CalendarRange, Ellipsis, FileBadge, FileCheck, FileText, FlaskConical,
-  FolderOpen, HandHeart, HeartHandshake, HeartPulse, MessageCircle, MessagesSquare, NotebookPen, Phone, Pill, ScrollText, Signpost,
-  Syringe, Ticket, UserCog, UserRound, UserRoundPen, UserRoundSearch, UserX,
+  FolderOpen, HandHeart, HeartHandshake, HeartPulse, Mail, MessageCircle, MessagesSquare, NotebookPen, Phone, Pill, ScrollText, Signpost,
+  Syringe, Ticket, UserCog, UserRound, UserRoundCheck, UserRoundPen, UserRoundSearch, UserX,
 } from "lucide-react";
 
 // Íconos de las gestiones y de los medios. Van aparte del catálogo
@@ -27,6 +27,7 @@ const ICONO_TIPO: Record<string, LucideIcon> = {
   cambio_generador: BatteryCharging,
   cupo_demanda: Ticket,
   programa_mas: HandHeart,
+  programa_mas_asistencia: UserRoundCheck,
   cambio_tratamiento: Syringe,
   programa_tfr: Activity,
   disfruto_mi_salud: HeartHandshake,
@@ -39,6 +40,7 @@ const ICONO_MEDIO: Record<string, LucideIcon> = {
   presencial: UserRound,
   llamada: Phone,
   whatsapp: MessageCircle,
+  correo: Mail,
   tramite: FileText,
 };
 

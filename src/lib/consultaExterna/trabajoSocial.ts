@@ -208,6 +208,15 @@ export const TIPOS_GESTION_TS_CE: TipoGestionTSCE[] = [
     ],
   },
   {
+    // Una gestión por paciente; cada control es una nota (pedido del usuario, 2026-12-09).
+    id: "programa_mas_asistencia", label: "Programa MAS: control de asistencia", grupo: "hemato_onco",
+    pasos: [
+      { id: "asistio", label: "Asistió" },
+      { id: "no_asistio", label: "No asistió" },
+      LLAMADA,
+    ],
+  },
+  {
     id: "cambio_tratamiento", label: "Cambio de tratamiento o dosis", grupo: "hemato_onco",
     pasos: [
       { id: "llenado_formulario", label: "Llenado de formulario" },
@@ -318,6 +327,7 @@ export const MEDIOS: Opcion[] = [
   { id: "presencial", label: "Presencial" },
   { id: "llamada", label: "Llamada" },
   { id: "whatsapp", label: "WhatsApp" },
+  { id: "correo", label: "Correo electrónico" },
   { id: "tramite", label: "Trámite o documento" },
 ];
 export const POBLACIONES: Opcion[] = [
@@ -565,7 +575,7 @@ export function validarNota(v: unknown, tipo: string, hoy: string): Resultado<Da
   const paso = tipoGestion(tipo)?.pasos.some((p) => p.id === o.paso) ? String(o.paso) : "";
   const medio = MEDIOS.some((m) => m.id === o.medio) ? String(o.medio) : "";
   const contenido = parrafo(o.texto, 2000);
-  if (!medio) return falla("Elija el medio (presencial, llamada, WhatsApp o trámite).");
+  if (!medio) return falla("Elija el medio (presencial, llamada, WhatsApp, correo electrónico o trámite).");
   if (tipo === "otra" && contenido.length < 5) return falla("Escriba en la nota de qué gestión se trata.");
   if (!paso && contenido.length < 3) return falla(tipoGestion(tipo)?.pasos.length ? "Marque qué se hizo o escriba la nota." : "Escriba la nota.");
   return {

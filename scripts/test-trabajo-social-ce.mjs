@@ -77,6 +77,14 @@ assert.equal(nota({}).datos.fecha, HOY);
 assert.ok(!nota({ fecha: "2026-11-25" }).ok, "fecha futura");
 assert.ok(!nota({ fecha: "2026-09-01" }).ok, "muy vieja");
 assert.ok(!nota({ medio: "fax" }).ok);
+assert.equal(nota({ medio: "correo" }).datos.medio, "correo");
+assert.equal(m.labelMedio("correo"), "Correo electrónico");
+
+// ── Asistencia al programa MAS: una gestión por paciente, una nota por control ──
+assert.deepEqual(m.filtrarTipos("programa mas").flatMap((g) => g.tipos.map((t) => t.id)), ["programa_mas", "programa_mas_asistencia"]);
+assert.equal(gestion({ tipo: "programa_mas_asistencia", area: "cardiologia" }).datos.area, "hemato_onco");
+assert.equal(nota({ paso: "no_asistio", texto: "" }, "programa_mas_asistencia").datos.paso, "no_asistio", "basta marcar si asistió");
+assert.equal(m.labelPaso("programa_mas_asistencia", "asistio"), "Asistió");
 assert.ok(!nota({ paso: "", texto: " " }).ok, "ni paso ni texto");
 assert.ok(nota({ paso: "", texto: "Se llamó" }).ok);
 assert.ok(!nota({ paso: "" }, "otra").ok, "otra gestión exige nota");
