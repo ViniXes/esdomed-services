@@ -72,7 +72,21 @@ function isSuperAdmin(role: string | null) {
 // ordena en cliente). Sin `role` (o `role=todos`) mantiene el comportamiento
 // anterior de traer la colección completa — sigue disponible, pero el front
 // ya no lo dispara por defecto al abrir la página.
-type UsuarioCorreccion = { uid: string; nombre?: string; role?: UserRole; codigoMarcacion?: string };
+type UsuarioCorreccion = { uid: string; nombre?: string; role?: UserRole; codigoMarcacion?: string; puesto?: string };
+
+// Corrección puntual (2026-12-09): Paola, del personal ESDOMED, tiene el cargo
+// AUXILIAR ADMINISTRATIVO II. Solo si hay exactamente una Paola del personal.
+async function aplicarCargoPaola(usuarios: UsuarioCorreccion[]) {
+  const CARGO = "AUXILIAR ADMINISTRATIVO II";
+  const candidatos = usuarios.filter(
+    (u) => /\bpaola\b/i.test(u.nombre ?? "") && !!u.role && puedeTenerCodigoPlan(u.role),
+  );
+  if (candidatos.length !== 1 || (candidatos[0].puesto ?? "").trim() === CARGO) return;
+  try {
+    await adminDb.collection("usuarios").doc(candidatos[0].uid).update({ puesto: CARGO });
+    candidatos[0].puesto = CARGO;
+  } catch { /* si falla, la lista sale igual */ }
+}
 
 async function aplicarCodigoMauricio(usuarios: UsuarioCorreccion[]) {
   const CODIGO = "T-044";
@@ -110,6 +124,7 @@ export async function GET(req: NextRequest) {
   // y solo si hay exactamente un Mauricio que puede tener código y aún no lo
   // tiene; si no, no toca nada.
   await aplicarCodigoMauricio(usuarios as unknown as UsuarioCorreccion[]);
+  await aplicarCargoPaola(usuarios as unknown as UsuarioCorreccion[]);
 
   // ¿Tiene activa la verificación en 2 pasos? Vive en Auth, no en el
   // documento: se consulta de a 100 cuentas (límite de getUsers).
