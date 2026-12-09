@@ -11,6 +11,7 @@ import type {
   ResultadoExtraccion,
 } from "./types";
 import { datosVacios } from "./types";
+import { esDepartamentoSalvadoreno, resolverResidencia } from "./residenciaExtranjera";
 import {
   buscar,
   convertirHora24,
@@ -1296,27 +1297,8 @@ const OBLIGATORIOS: [CampoSimmow, string][] = [
 
 // ─── Departamento / Municipio / Cantón ──────────────────────────────────────
 
-/** Los 14 departamentos de El Salvador — lista fija, no cambia. */
-const DEPARTAMENTOS_EL_SALVADOR = [
-  "Ahuachapán",
-  "Santa Ana",
-  "Sonsonate",
-  "Chalatenango",
-  "La Libertad",
-  "San Salvador",
-  "Cuscatlán",
-  "La Paz",
-  "Cabañas",
-  "San Vicente",
-  "Usulután",
-  "San Miguel",
-  "Morazán",
-  "La Unión",
-] as const;
-
 function esDepartamentoConocido(valor: string): boolean {
-  const norm = sinAcentos(valor).toLowerCase().trim();
-  return DEPARTAMENTOS_EL_SALVADOR.some((d) => sinAcentos(d).toLowerCase() === norm);
+  return esDepartamentoSalvadoreno(valor);
 }
 
 interface DepartamentoMunicipio {
@@ -1570,6 +1552,20 @@ export function extraerFieh(doc: DocumentoExtraido): ResultadoExtraccion {
     datos.DEPARTAMENTO = depMun ? limpiarDato(depMun[1]) : "";
     datos.DISTRITO = depMun ? limpiarDato(depMun[2]) : "";
     datos.CANTON = depMun ? limpiarNA(depMun[3]) : "";
+  }
+
+  // Pacientes de otro país: el FIEH trae el departamento del otro país (ej. «Jutiapa»), que
+  // SIMMOW no tiene; su select de departamento lleva un valor por país. Se usa la nacionalidad.
+  const nacionalidad = buscar(plano, /Nacionalidad:s*(.*?)s*Tel[eé]fono:/i);
+  const residencia = resolverResidencia(datos.DEPARTAMENTO, limpiarNA(nacionalidad), datos.DISTRITO);
+  if (residencia.reemplazado) {
+    datos.DEPARTAMENTO = residencia.departamento;
+    datos.DISTRITO = residencia.distrito ?? datos.DISTRITO;
+    datos.CANTON = ""; // los países no tienen cantones en SIMMOW
+    advertencias.push(
+      residencia.advertencia ??
+        `Paciente de otro país: departamento «${residencia.departamentoOriginal}» del FIEH → país «${residencia.departamento}» en SIMMOW. Municipio en SIMMOW: «${datos.DISTRITO}».`
+    );
   }
 
   // "Área geográfica:" puede partirse igual que las demás etiquetas de dos
