@@ -74,19 +74,25 @@ function isSuperAdmin(role: string | null) {
 // ya no lo dispara por defecto al abrir la página.
 type UsuarioCorreccion = { uid: string; nombre?: string; role?: UserRole; codigoMarcacion?: string; puesto?: string };
 
-// Corrección puntual (2026-12-09): Paola, del personal ESDOMED, tiene el cargo
-// AUXILIAR ADMINISTRATIVO II. Se busca por su nombre completo:
-// Paola Alejandra Coreas Flores.
-async function aplicarCargoPaola(usuarios: UsuarioCorreccion[]) {
-  const CARGO = "AUXILIAR ADMINISTRATIVO II";
+// Corrección puntual (2026-12-09): personal ESDOMED con el cargo
+// AUXILIAR ADMINISTRATIVO II, buscado por nombre completo (sin tildes ni
+// mayúsculas). Solo se aplica si el nombre coincide con exactamente una cuenta.
+const CARGOS_POR_NOMBRE: { nombre: string; cargo: string }[] = [
+  { nombre: "Paola Alejandra Coreas Flores", cargo: "AUXILIAR ADMINISTRATIVO II" },
+  { nombre: "Kathya Andrea de Orellana Martínez", cargo: "AUXILIAR ADMINISTRATIVO II" },
+];
+
+async function aplicarCargosPorNombre(usuarios: UsuarioCorreccion[]) {
   const norm = (t: string) =>
     t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
-  const candidatos = usuarios.filter((u) => norm(u.nombre ?? "") === "paola alejandra coreas flores");
-  if (candidatos.length !== 1 || (candidatos[0].puesto ?? "").trim() === CARGO) return;
-  try {
-    await adminDb.collection("usuarios").doc(candidatos[0].uid).update({ puesto: CARGO });
-    candidatos[0].puesto = CARGO;
-  } catch { /* si falla, la lista sale igual */ }
+  for (const { nombre, cargo } of CARGOS_POR_NOMBRE) {
+    const candidatos = usuarios.filter((u) => norm(u.nombre ?? "") === norm(nombre));
+    if (candidatos.length !== 1 || (candidatos[0].puesto ?? "").trim() === cargo) continue;
+    try {
+      await adminDb.collection("usuarios").doc(candidatos[0].uid).update({ puesto: cargo });
+      candidatos[0].puesto = cargo;
+    } catch { /* si falla, la lista sale igual */ }
+  }
 }
 
 async function aplicarCodigoMauricio(usuarios: UsuarioCorreccion[]) {
@@ -125,7 +131,7 @@ export async function GET(req: NextRequest) {
   // y solo si hay exactamente un Mauricio que puede tener código y aún no lo
   // tiene; si no, no toca nada.
   await aplicarCodigoMauricio(usuarios as unknown as UsuarioCorreccion[]);
-  await aplicarCargoPaola(usuarios as unknown as UsuarioCorreccion[]);
+  await aplicarCargosPorNombre(usuarios as unknown as UsuarioCorreccion[]);
 
   // ¿Tiene activa la verificación en 2 pasos? Vive en Auth, no en el
   // documento: se consulta de a 100 cuentas (límite de getUsers).
