@@ -75,12 +75,13 @@ function isSuperAdmin(role: string | null) {
 type UsuarioCorreccion = { uid: string; nombre?: string; role?: UserRole; codigoMarcacion?: string; puesto?: string };
 
 // Corrección puntual (2026-12-09): Paola, del personal ESDOMED, tiene el cargo
-// AUXILIAR ADMINISTRATIVO II. Solo si hay exactamente una Paola del personal.
+// AUXILIAR ADMINISTRATIVO II. Se busca por su nombre completo:
+// Paola Alejandra Coreas Flores.
 async function aplicarCargoPaola(usuarios: UsuarioCorreccion[]) {
   const CARGO = "AUXILIAR ADMINISTRATIVO II";
-  const candidatos = usuarios.filter(
-    (u) => /\bpaola\b/i.test(u.nombre ?? "") && !!u.role && puedeTenerCodigoPlan(u.role),
-  );
+  const norm = (t: string) =>
+    t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+  const candidatos = usuarios.filter((u) => norm(u.nombre ?? "") === "paola alejandra coreas flores");
   if (candidatos.length !== 1 || (candidatos[0].puesto ?? "").trim() === CARGO) return;
   try {
     await adminDb.collection("usuarios").doc(candidatos[0].uid).update({ puesto: CARGO });
