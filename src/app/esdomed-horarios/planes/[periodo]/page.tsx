@@ -654,7 +654,7 @@ export default function EditorPlanPage() {
   };
 
   const descargarExcel = (tipo: TipoPlan) => {
-    exportarPlanExcel(
+    void exportarPlanExcel(
       {
         anio,
         mes,
