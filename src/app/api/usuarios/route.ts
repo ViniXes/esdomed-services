@@ -98,13 +98,14 @@ async function aplicarCargosPorNombre(usuarios: UsuarioCorreccion[]) {
 async function aplicarCodigoMauricio(usuarios: UsuarioCorreccion[]) {
   const CODIGO = "T-044";
   if (usuarios.some((u) => (u.codigoMarcacion ?? "").trim().toUpperCase() === CODIGO)) return;
-  const candidatos = usuarios.filter(
-    (u) =>
-      /\bmauricio\b/i.test(u.nombre ?? "") &&
-      !!u.role &&
-      puedeTenerCodigoPlan(u.role) &&
-      !(u.codigoMarcacion ?? "").trim(),
-  );
+  // Esli Mauricio Tobar: se busca que el nombre tenga «Mauricio» y «Tobar»
+  // (sin tildes ni mayúsculas), por si Esli va escrito distinto o hay otro apellido.
+  const palabras = (t: string) =>
+    t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/\s+/).filter(Boolean);
+  const candidatos = usuarios.filter((u) => {
+    const p = new Set(palabras(u.nombre ?? ""));
+    return ["mauricio", "tobar"].every((w) => p.has(w));
+  });
   if (candidatos.length !== 1) return;
   try {
     await adminDb.collection("usuarios").doc(candidatos[0].uid).update({ codigoMarcacion: CODIGO });
