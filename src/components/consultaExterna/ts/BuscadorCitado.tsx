@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, PencilLine, Search, UserRoundCheck, X } from "lucide-react";
+import { Hourglass, Loader2, PencilLine, Search, UserRoundCheck, UserRoundPlus, X } from "lucide-react";
 import { especialidadPorId } from "@/lib/consultaExterna/especialidades";
 import { nombrePropio } from "@/lib/consultaExterna/nombres";
-import { claveDePaciente, validarPacienteManual, type PacienteTSCE } from "@/lib/consultaExterna/trabajoSocial";
+import { MARCAS_SIN_CITA, claveDePaciente, validarPacienteManual, type PacienteTSCE } from "@/lib/consultaExterna/trabajoSocial";
 import { mensaje, useTS } from "./contexto";
-import { Aviso, TarjetaElegida, botonPrimario, botonSecundario, etiquetaCls, fechaCorta, inputCls } from "./ui";
+import { Aviso, OpcionTarjeta, TarjetaElegida, botonPrimario, botonSecundario, etiquetaCls, fechaCorta, inputCls, preguntaCls } from "./ui";
 
 // Paciente de la gestión: se busca entre los citados (cualquier especialidad y
 // fecha) por expediente, DUI o nombre. Quien no está citado (p. ej. de un
-// hospital de la red) se escribe a mano.
+// hospital de la red) se escribe a mano; con `conMarca` se indica además si es
+// paciente externo o demanda espontánea, desde que la búsqueda no lo encuentra.
 
 /** El paciente elegido; `manual` si se escribió. */
 export type Elegido = { paciente: PacienteTSCE; manual: boolean };
@@ -18,12 +19,29 @@ export type Elegido = { paciente: PacienteTSCE; manual: boolean };
 const especialidades = (p: PacienteTSCE) =>
   (p.especialidades ?? []).map((id) => especialidadPorId(id)?.nombre ?? id).join(", ");
 
-export function BuscadorCitado({ elegido, onElegir }: { elegido: Elegido | null; onElegir: (e: Elegido | null) => void }) {
+/** Externo o demanda espontánea: una u otra. */
+function MarcaSinCita({ valor = "", onElegir }: { valor?: string; onElegir: (id: string) => void }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Paciente que no está en la agenda">
+      {MARCAS_SIN_CITA.map((m) => (
+        <OpcionTarjeta key={m.id} activo={valor === m.id} onClick={() => onElegir(m.id)} icono={m.id === "externo" ? UserRoundPlus : Hourglass} titulo={m.label} />
+      ))}
+    </div>
+  );
+}
+
+export function BuscadorCitado({ elegido, onElegir, conMarca = false }: {
+  elegido: Elegido | null;
+  /** `marca`: externo o demanda espontánea, si se indicó al escribirlo. */
+  onElegir: (e: Elegido | null, marca?: string) => void;
+  conMarca?: boolean;
+}) {
   const { llamar } = useTS();
   const [texto, setTexto] = useState("");
   const [resultado, setResultado] = useState<{ q: string; pacientes: PacienteTSCE[] } | null>(null);
   const [error, setError] = useState("");
-  const [aMano, setAMano] = useState(false);
+  /** Se escribe a mano, con la marca que se haya tocado ("" si ninguna). */
+  const [aMano, setAMano] = useState<{ marca: string } | null>(null);
   const turno = useRef(0);
 
   const q = texto.trim();
@@ -62,14 +80,17 @@ export function BuscadorCitado({ elegido, onElegir }: { elegido: Elegido | null;
     return (
       <FormularioManual
         inicial={q}
-        onCancelar={() => setAMano(false)}
-        onListo={(paciente) => { setAMano(false); setTexto(""); onElegir({ paciente, manual: true }); }}
+        marcaInicial={aMano.marca}
+        conMarca={conMarca}
+        onCancelar={() => setAMano(null)}
+        onListo={(paciente, marca) => { setAMano(null); setTexto(""); onElegir({ paciente, manual: true }, marca); }}
       />
     );
   }
 
   const alDia = resultado?.q === q;
   const lista = q.length >= 2 ? resultado?.pacientes ?? [] : [];
+  const nadie = alDia && q.length >= 2 && !lista.length;
   return (
     <div>
       <div className="relative">
@@ -122,26 +143,34 @@ export function BuscadorCitado({ elegido, onElegir }: { elegido: Elegido | null;
         </ul>
       )}
 
+      {nadie && conMarca && (
+        <div className="mt-3 rounded-2xl border border-slate-200 p-4 dark:border-slate-800">
+          <p className={preguntaCls}>No está en la agenda. ¿Qué paciente es?</p>
+          <MarcaSinCita onElegir={(marca) => setAMano({ marca })} />
+        </div>
+      )}
+
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1">
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          {alDia && q.length >= 2 && !lista.length ? "Nadie con esos datos entre los pacientes citados." : "Busca entre todos los citados, de cualquier especialidad."}
+          {nadie ? "Nadie con esos datos entre los pacientes citados." : "Busca entre todos los citados, de cualquier especialidad."}
         </p>
-        <button type="button" onClick={() => setAMano(true)} className={botonSecundario}>
+        <button type="button" onClick={() => setAMano({ marca: "" })} className={botonSecundario}>
           <PencilLine size={14} aria-hidden="true" />
-          No está citado: escribirlo
+          {nadie && conMarca ? "Ninguno de los dos: escribirlo" : "No está citado: escribirlo"}
         </button>
       </div>
     </div>
   );
 }
 
-function FormularioManual({ inicial, onListo, onCancelar }: {
-  inicial: string; onListo: (p: PacienteTSCE) => void; onCancelar: () => void;
+function FormularioManual({ inicial, marcaInicial, conMarca, onListo, onCancelar }: {
+  inicial: string; marcaInicial: string; conMarca: boolean; onListo: (p: PacienteTSCE, marca: string) => void; onCancelar: () => void;
 }) {
   const esNumero = /\d/.test(inicial);
   const [paciente, setPaciente] = useState(esNumero ? "" : nombrePropio(inicial));
   const [expediente, setExpediente] = useState(esNumero ? inicial : "");
   const [dui, setDui] = useState("");
+  const [marca, setMarca] = useState(marcaInicial);
   const [error, setError] = useState("");
 
   const listo = () => {
@@ -149,12 +178,14 @@ function FormularioManual({ inicial, onListo, onCancelar }: {
     if (!r.ok) { setError(r.error); return; }
     onListo({
       ...r.datos, clave: claveDePaciente(r.datos), primera: "", ultima: "", especialidades: [], especialidadId: "", medico: "", manual: true,
-    });
+    }, marca);
   };
 
   return (
     <form className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800" onSubmit={(e) => { e.preventDefault(); listo(); }}>
       <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Paciente que no está citado</p>
+      {/* Tocar la marcada la quita: no todo el que falta en la agenda es uno de los dos. */}
+      {conMarca && <MarcaSinCita valor={marca} onElegir={(id) => setMarca(marca === id ? "" : id)} />}
       <div className="grid gap-3 sm:grid-cols-[1fr_9rem_10rem]">
         <label>
           <span className={etiquetaCls}>Apellidos, Nombres</span>

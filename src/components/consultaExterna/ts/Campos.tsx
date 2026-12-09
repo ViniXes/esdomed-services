@@ -5,7 +5,7 @@ import { Building2, CircleCheckBig, Clock3, Hospital, Search } from "lucide-reac
 import { BuscadorEstablecimiento } from "@/components/emergencia/BuscadorEstablecimiento";
 import { DateField } from "@/components/ui/DateField";
 import {
-  AREAS_TS_CE, CON_QUIEN, MEDIOS, POBLACIONES, areaSugerida, filtrarTipos, sugeridoPorPaso, tipoGestion,
+  AREAS_TS_CE, CON_QUIEN, MEDIOS, POBLACIONES, areaSugerida, filtrarTipos, marcarPoblacion, sugeridoPorPaso, tipoGestion,
   type AreaTSCE, type DatosGestion, type DatosNota, type GestionTSCE, type NotaTSCE,
 } from "@/lib/consultaExterna/trabajoSocial";
 import { IconoMedio, iconoTipo } from "./iconos";
@@ -166,20 +166,15 @@ export function DetallesGestion({ valor, onChange, especialidadId, areaSiempre =
   );
 }
 
-/** Adulto mayor, privado de libertad: se marcan solo si aplican. */
-export function CamposPoblacion({ valor, onChange }: { valor: string[]; onChange: (v: string[]) => void }) {
+/** Adulto mayor, privado de libertad: se marcan solo si aplican. `sinCita`: además, externo o demanda espontánea. */
+export function CamposPoblacion({ valor, onChange, sinCita }: { valor: string[]; onChange: (v: string[]) => void; sinCita: boolean }) {
   return (
     <div>
       <p className={preguntaCls}>El paciente es {opcional}</p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Condición del paciente">
-        {POBLACIONES.map((p) => {
-          const marcada = valor.includes(p.id);
-          return (
-            <Chip key={p.id} activo={marcada} onClick={() => onChange(marcada ? valor.filter((x) => x !== p.id) : [...valor, p.id])}>
-              {p.label}
-            </Chip>
-          );
-        })}
+        {POBLACIONES.filter((p) => sinCita || !p.sinCita).map((p) => (
+          <Chip key={p.id} activo={valor.includes(p.id)} onClick={() => onChange(marcarPoblacion(valor, p.id))}>{p.label}</Chip>
+        ))}
       </div>
     </div>
   );

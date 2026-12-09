@@ -71,6 +71,17 @@ assert.equal(gestion({ tipo: "programa_mas", area: "cardiologia" }).datos.area, 
 assert.equal(gestion({ tipo: "rastreo", medico: "Dr. X" }).datos.medico, "", "médico solo donde se pide");
 assert.deepEqual(gestion({ poblacion: ["adulto_mayor", "otra"] }).datos.poblacion, ["adulto_mayor"]);
 
+// ── Fuera de la agenda: externo o demanda espontánea, una u otra ──
+assert.deepEqual(m.MARCAS_SIN_CITA.map((p) => p.id), ["externo", "demanda_espontanea"]);
+assert.deepEqual(m.marcarPoblacion(["adulto_mayor"], "externo"), ["adulto_mayor", "externo"]);
+assert.deepEqual(m.marcarPoblacion(["adulto_mayor", "externo"], "demanda_espontanea"), ["adulto_mayor", "demanda_espontanea"], "una quita a la otra");
+assert.deepEqual(m.marcarPoblacion(["externo"], "externo"), [], "tocarla de nuevo la quita");
+assert.deepEqual(m.marcarPoblacion(["externo"], "privado_libertad"), ["externo", "privado_libertad"]);
+assert.deepEqual(gestion({ poblacion: ["demanda_espontanea"] }).datos.poblacion, ["demanda_espontanea"]);
+assert.ok(!gestion({ poblacion: ["externo", "demanda_espontanea"] }).ok, "las dos a la vez no");
+assert.deepEqual(m.poblacionAplicable(["adulto_mayor", "externo"], true), ["adulto_mayor", "externo"]);
+assert.deepEqual(m.poblacionAplicable(["adulto_mayor", "externo"], false), ["adulto_mayor"], "a un citado no le aplican");
+
 const nota = (x, tipo = "receta") => m.validarNota({ medio: "llamada", paso: "gestion_medico", ...x }, tipo, HOY);
 assert.ok(nota({}).ok);
 assert.equal(nota({}).datos.fecha, HOY);

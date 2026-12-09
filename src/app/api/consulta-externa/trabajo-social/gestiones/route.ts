@@ -3,7 +3,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
 import { hoySV } from "@/lib/consultaExterna/actualizaciones";
 import {
-  COL_TS_ACTIVIDADES, COL_TS_GESTIONES, COL_TS_NOTAS, esFecha, esMes, finDeMes, validarGestion, validarNota, validarPacienteManual,
+  COL_TS_ACTIVIDADES, COL_TS_GESTIONES, COL_TS_NOTAS, esFecha, esMes, finDeMes, poblacionAplicable, validarGestion, validarNota, validarPacienteManual,
   type GestionTSCE, type NotaTSCE,
 } from "@/lib/consultaExterna/trabajoSocial";
 import {
@@ -111,6 +111,7 @@ export async function POST(req: NextRequest) {
     const lote = adminDb.batch();
     lote.create(refG, {
       ...g.datos,
+      poblacion: poblacionAplicable(g.datos.poblacion, !!paciente.manual),
       clave: paciente.clave,
       expediente: paciente.expediente,
       dui: paciente.dui,

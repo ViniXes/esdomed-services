@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebase-admin";
 import { hoySV } from "@/lib/consultaExterna/actualizaciones";
-import { COL_TS_GESTIONES, COL_TS_NOTAS, esAutomatica, validarGestion, validarMotivo } from "@/lib/consultaExterna/trabajoSocial";
+import { COL_TS_GESTIONES, COL_TS_NOTAS, esAutomatica, poblacionAplicable, validarGestion, validarMotivo } from "@/lib/consultaExterna/trabajoSocial";
 import {
   borrarAdjuntosDe, cambioIndice, cuerpo, fallo, leerGestion, leerNota, ok, olvidarPacientes, sesionTS, traer,
 } from "@/lib/consultaExterna/trabajoSocialServidor";
@@ -66,7 +66,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       } else if (accion === "corregir" && corregida?.ok) {
         if (g.creadoPor !== sesion.uid && !sesion.esAdmin) return { error: "Solo la corrige quien la registró.", status: 403 };
         if (esAutomatica(g.tipo)) return { error: "Esta gestión la registró el Directorio: lo que se corrige es la ficha del paciente.", status: 400 };
-        tx.update(ref, { ...corregida.datos, ...firma });
+        const poblacion = poblacionAplicable(corregida.datos.poblacion, g.origen === "manual");
+        tx.update(ref, { ...corregida.datos, poblacion, ...firma });
       } else {
         return { error: "Acción inválida.", status: 400 };
       }

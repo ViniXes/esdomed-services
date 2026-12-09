@@ -99,11 +99,11 @@ function Asistente() {
 
   const tocar = () => { setError(""); setRecuperado(false); };
 
-  const elegir = (e: Elegido | null) => {
+  const elegir = (e: Elegido | null, marca = "") => {
     tocar();
     setElegido(e);
     // El área y el médico sugerido salen del paciente: con otro paciente se empieza de cero.
-    setGestion(gestionVacia());
+    setGestion({ ...gestionVacia(), poblacion: marca ? [marca] : [] });
     setNota(notaVacia(hoySV()));
     setFinalizada(null);
   };
@@ -208,7 +208,7 @@ function Asistente() {
           {paso === 1 && (
             <>
               <Titulo>¿De qué paciente se trata?</Titulo>
-              <BuscadorCitado elegido={elegido} onElegir={elegir} />
+              <BuscadorCitado elegido={elegido} onElegir={elegir} conMarca />
               {elegido && otras.length > 0 && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 dark:border-amber-900/70 dark:bg-amber-950/25">
                   <p className="flex items-center gap-2 text-sm font-semibold text-amber-900 dark:text-amber-100">
@@ -221,7 +221,7 @@ function Asistente() {
                   </ul>
                 </div>
               )}
-              {elegido && <CamposPoblacion valor={gestion.poblacion} onChange={(poblacion) => cambiarGestion({ ...gestion, poblacion })} />}
+              {elegido && <CamposPoblacion sinCita={!!elegido.paciente.manual} valor={gestion.poblacion} onChange={(poblacion) => cambiarGestion({ ...gestion, poblacion })} />}
             </>
           )}
 

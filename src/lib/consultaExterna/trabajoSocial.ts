@@ -330,10 +330,25 @@ export const MEDIOS: Opcion[] = [
   { id: "correo", label: "Correo electrónico" },
   { id: "tramite", label: "Trámite o documento" },
 ];
-export const POBLACIONES: Opcion[] = [
+/** `sinCita`: solo para quien no está en la agenda, una u otra (pedido del usuario, 2026-12-09). */
+export const POBLACIONES: (Opcion & { sinCita?: boolean })[] = [
   { id: "adulto_mayor", label: "Adulto mayor" },
   { id: "privado_libertad", label: "Privado de libertad" },
+  { id: "externo", label: "Paciente externo", sinCita: true },
+  { id: "demanda_espontanea", label: "Demanda espontánea (aún no viene)", sinCita: true },
 ];
+export const MARCAS_SIN_CITA = POBLACIONES.filter((p) => p.sinCita);
+const esMarcaSinCita = (id: string) => MARCAS_SIN_CITA.some((p) => p.id === id);
+
+/** Marca o desmarca una condición del paciente. Externo y demanda espontánea se excluyen entre sí. */
+export function marcarPoblacion(valor: string[], id: string): string[] {
+  if (valor.includes(id)) return valor.filter((x) => x !== id);
+  return [...(esMarcaSinCita(id) ? valor.filter((x) => !esMarcaSinCita(x)) : valor), id];
+}
+
+/** Lo que se guarda: a un paciente de la agenda no le aplican las marcas de quien no tiene cita. */
+export const poblacionAplicable = (poblacion: string[], sinCita: boolean): string[] =>
+  sinCita ? poblacion : poblacion.filter((id) => !esMarcaSinCita(id));
 export type ProcedenciaTS = "propia" | "red";
 export type EstadoGestionTS = "en_proceso" | "finalizada" | "no_procede";
 export const ESTADO_GESTION_LABEL: Record<EstadoGestionTS, string> = {
@@ -539,11 +554,13 @@ export interface DatosGestion {
 export function validarGestion(v: unknown): Resultado<DatosGestion> {
   const o = obj(v);
   const t = tipoGestion(String(o.tipo ?? ""));
+  const poblacion = Array.isArray(o.poblacion) ? POBLACIONES.map((p) => p.id).filter((id) => (o.poblacion as unknown[]).includes(id)) : [];
   if (!t) return falla("Elija el tipo de gestión.");
   if (t.automatica) return falla("Esa gestión se registra sola al guardar los datos del paciente en el Directorio.");
   const detalle = t.detalles?.some((d) => d.id === o.detalle) ? String(o.detalle) : "";
   if (t.detalles && !detalle) return falla("Elija qué se gestionó.");
   if (!esAreaTSCE(o.area)) return falla("Elija el área.");
+  if (poblacion.filter(esMarcaSinCita).length > 1) return falla("Marque solo una: paciente externo o demanda espontánea.");
   let procedencia: ProcedenciaTS | "" = "";
   let establecimiento = "";
   if (t.pideProcedencia) {
@@ -561,7 +578,7 @@ export function validarGestion(v: unknown): Resultado<DatosGestion> {
       procedencia,
       establecimiento,
       medico: t.pideMedico ? texto(o.medico, 120) : "",
-      poblacion: Array.isArray(o.poblacion) ? POBLACIONES.map((p) => p.id).filter((id) => (o.poblacion as unknown[]).includes(id)) : [],
+      poblacion,
     },
   };
 }

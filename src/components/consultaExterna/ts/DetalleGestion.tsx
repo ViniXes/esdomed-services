@@ -194,7 +194,7 @@ export function DetalleGestion({ id }: { id: string }) {
       {panel === "corregir" && (
         <Bloque titulo="Corregir datos de la gestión" guardando={guardando} texto="Guardar corrección" onGuardar={guardarCorreccion} onCancelar={cerrar} error={error}>
           <CamposGestion valor={borrador} onChange={setBorrador} paciente={{ especialidadId: g.especialidadId, areaCuenta: g.area }} areaSiempre />
-          {borrador.tipo && <CamposPoblacion valor={borrador.poblacion} onChange={(poblacion) => setBorrador({ ...borrador, poblacion })} />}
+          {borrador.tipo && <CamposPoblacion sinCita={g.origen === "manual"} valor={borrador.poblacion} onChange={(poblacion) => setBorrador({ ...borrador, poblacion })} />}
         </Bloque>
       )}
       {panel === "borrar" && (
