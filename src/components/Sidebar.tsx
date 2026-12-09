@@ -521,7 +521,6 @@ export function Sidebar({
       dentro = true;
     }
     setEmbebido(dentro);
-    document.documentElement.classList.toggle("embebido", dentro);
   }, []);
 
   useEffect(() => {
@@ -598,7 +597,10 @@ export function Sidebar({
     regreso,
   };
 
-  if (embebido) return null;
+  // Solo en /dashboard, cuyo menú PULSO ya replica; los subsistemas (Consulta
+  // Externa, Mi horario, Horarios por área) conservan su menú propio.
+  const ocultarEnPulso = embebido && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"));
+  if (ocultarEnPulso) return <MarcaEmbebido />;
 
   return (
     <>
@@ -717,4 +719,14 @@ export function Sidebar({
       )}
     </>
   );
+}
+
+// Marca <html class="embebido"> mientras el menú está oculto dentro de PULSO,
+// para quitar el relleno de la barra móvil (globals.css).
+function MarcaEmbebido() {
+  useEffect(() => {
+    document.documentElement.classList.add("embebido");
+    return () => document.documentElement.classList.remove("embebido");
+  }, []);
+  return null;
 }
