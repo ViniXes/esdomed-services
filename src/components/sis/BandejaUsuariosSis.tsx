@@ -267,7 +267,7 @@ function FichaSolicitud({ solicitud: s, gestiona, onCerrar, onGuardada, onActual
         <Dato etiqueta="Usuario SIS previo">{s.yaTuvoUsuario === "si" ? "Sí" : "No"}</Dato>
         <Dato etiqueta="Especialidad">{especialidadSolicitud(s) || "No aplica"}</Dato>
         <Dato etiqueta="Médico residente">{s.esResidente === "si" ? "Sí" : "No"}</Dato>
-        <Dato etiqueta="Servicio">{s.servicio || "—"}</Dato>
+        <Dato etiqueta="Servicio">{s.servicio || (s.servicioNoListado ? "No está en la lista del SIS (p. ej. Radiología)" : "—")}</Dato>
         <Dato etiqueta="Autoriza">{s.autorizadoPor || "—"}</Dato>
         {!gestiona && <Dato etiqueta="Usuario asignado en SIS">{s.usuarioSis || "—"}</Dato>}
         {llavesRegistradas && (

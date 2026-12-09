@@ -15,6 +15,8 @@ const labelCls = "block text-xs font-semibold text-slate-500 mb-1.5 uppercase tr
 const EMPTY = {
   nombre: "", tipoDocumento: "", numeroDocumento: "", correo: "", telefono: "", cargo: "", numeroJunta: "", yaTuvoUsuario: "",
   especialidad: "", esResidente: "", servicio: "", autorizadoPor: "",
+  // Radiología y otros servicios que no existen en el SIS: se salta el servicio.
+  servicioNoListado: false,
 };
 
 export default function SolicitudUsuarioSisPage() {
@@ -29,7 +31,7 @@ function SolicitudUsuarioSisFormulario() {
   const [submitting, setSubmitting] = useState(false);
   const [enviada, setEnviada] = useState(false);
   const vistaPrevia = searchParams.get("vista") === "confirmacion";
-  const set = (field: keyof typeof EMPTY, value: string) => setForm((prev) => ({ ...prev, [field]: value }));
+  const set = (field: Exclude<keyof typeof EMPTY, "servicioNoListado">, value: string) => setForm((prev) => ({ ...prev, [field]: value }));
   const esMedicoInterno = form.cargo === "medico_interno";
   const cambiarCargo = (cargo: string) => setForm((prev) => ({
     ...prev,
@@ -88,12 +90,16 @@ function SolicitudUsuarioSisFormulario() {
                 <Campo label="¿Ya ha tenido usuario en SIS?" className="lg:col-span-3"><select value={form.yaTuvoUsuario} onChange={(e) => set("yaTuvoUsuario", e.target.value)} required className={inputCls}><option value="">Seleccionar...</option>{RESPUESTAS_SI_NO.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></Campo>
                 <Campo label="¿Es médico residente?" className="lg:col-span-3"><select value={form.esResidente} onChange={(e) => set("esResidente", e.target.value)} required className={inputCls}><option value="">Seleccionar...</option>{RESPUESTAS_SI_NO.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></Campo>
                 {esMedicoInterno ? <div className="lg:col-span-3 rounded-xl border border-cyan-200 bg-cyan-50 px-3 py-2.5 text-sm text-cyan-800 dark:border-cyan-900 dark:bg-cyan-950 dark:text-cyan-200"><p className="font-medium">Especialidad no aplica</p><p className="mt-0.5 text-xs">Selecciona únicamente el servicio asignado.</p></div> : <Campo label="Especialidad con la que trabajará (si aplica)" className="lg:col-span-3"><select value={form.especialidad} onChange={(e) => set("especialidad", e.target.value)} className={inputCls}><option value="">Seleccionar especialidad...</option>{ESPECIALIDADES_SIS.map((especialidad) => <option key={especialidad} value={especialidad}>{especialidad}</option>)}</select></Campo>}
-                <Campo label="Servicio al que será asignado (si aplica)" className="lg:col-span-3">
-                  <select value={form.servicio} onChange={(e) => set("servicio", e.target.value)} disabled={cargandoServicios} className={`${inputCls} disabled:cursor-not-allowed disabled:opacity-60`}>
-                    <option value="">{cargandoServicios ? "Cargando servicios habilitados..." : "Sin servicio (dejar en blanco)"}</option>
+                <Campo label="Servicio al que será asignado" className="lg:col-span-3">
+                  <select value={form.servicio} onChange={(e) => set("servicio", e.target.value)} required={!form.servicioNoListado} disabled={cargandoServicios || form.servicioNoListado} className={`${inputCls} disabled:cursor-not-allowed disabled:opacity-60`}>
+                    <option value="">{cargandoServicios ? "Cargando servicios habilitados..." : form.servicioNoListado ? "Sin servicio en el SIS" : "Seleccionar servicio..."}</option>
                     {SERVICIOS_EXTRA_SIS.map((servicio) => <option key={servicio} value={servicio}>{servicio}</option>)}
                     {servicios.map((servicio) => <option key={servicio} value={servicio}>{servicio}</option>)}
                   </select>
+                  <label className="mt-2 flex cursor-pointer items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <input type="checkbox" checked={form.servicioNoListado} onChange={(e) => { const marcado = e.target.checked; setForm((prev) => ({ ...prev, servicioNoListado: marcado, servicio: marcado ? "" : prev.servicio })); }} className="mt-0.5 h-4 w-4 shrink-0 accent-blue-700" />
+                    <span>Marca esto solo si perteneces a Radiología u otro servicio que no está en la lista. Si tu servicio aparece, selecciónalo.</span>
+                  </label>
                 </Campo>
                 <Campo label="Jefatura que autoriza" className="lg:col-span-3"><select value={form.autorizadoPor} onChange={(e) => set("autorizadoPor", e.target.value)} required className={inputCls}><option value="">Seleccionar jefatura...</option>{JEFATURAS_SIS.map((jefatura) => <option key={jefatura.nombre} value={jefatura.nombre}>{etiquetaJefaturaSis(jefatura)}</option>)}</select></Campo>
                 {error && <div className="lg:col-span-6 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300"><AlertTriangle size={16} className="mt-0.5 shrink-0" />{error}</div>}

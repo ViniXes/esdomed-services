@@ -99,7 +99,10 @@ export async function POST(req: NextRequest) {
   if (!cargosValidos.has(cargo)) return NextResponse.json({ error: "Selecciona el cargo o función." }, { status: 400 });
   if (especialidad && !especialidadesValidas.has(especialidad)) return NextResponse.json({ error: "Selecciona una especialidad válida." }, { status: 400 });
   if (!esResidente || !yaTuvoUsuario) return NextResponse.json({ error: "Completa las preguntas de usuario previo y residencia." }, { status: 400 });
-  // El servicio es opcional: puede quedar en blanco.
+  // Sin servicio solo si quien llena marcó que el suyo no está en la lista
+  // (Radiología y otros que no existen en el SIS).
+  const servicioNoListado = body.servicioNoListado === true;
+  if (!servicio && !servicioNoListado) return NextResponse.json({ error: "Indica el servicio al que será asignado." }, { status: 400 });
   if (servicio && !serviciosExtraValidos.has(servicio) && !(await obtenerServiciosHabilitados()).has(servicio)) {
     return NextResponse.json({ error: "Selecciona uno de los servicios habilitados en ESDOMED." }, { status: 400 });
   }
@@ -136,6 +139,7 @@ export async function POST(req: NextRequest) {
     especialidad: esMedicoInterno ? "" : especialidad,
     esResidente,
     servicio,
+    ...(servicioNoListado && !servicio ? { servicioNoListado: true } : {}),
     autorizadoPor,
     estado: "pendiente",
     creadoEn: FieldValue.serverTimestamp(),

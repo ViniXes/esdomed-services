@@ -25,6 +25,7 @@ export interface SolicitudUsuarioSis {
   otraEspecialidad?: string | null;
   esResidente: string;
   servicio: string;
+  servicioNoListado?: boolean;
   autorizadoPor: string;
   estado: EstadoSolicitudSis;
   usuarioSis?: string | null;
