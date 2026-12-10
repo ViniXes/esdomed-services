@@ -8,6 +8,19 @@ export default function Home() {
   const { user, profile, loading } = useAuth();
   const router = useRouter();
 
+  // PULSO abre services aquí con ?pulsoMenu=0|1 y esta página redirige sin el
+  // parámetro: se guarda antes para que el Sidebar de la pantalla siguiente sepa
+  // si debe mostrar su menú (sin esto quedaba el "1" de una visita anterior y el
+  // menú no salía dentro de PULSO; 2026-12-10).
+  useEffect(() => {
+    try {
+      const p = new URLSearchParams(window.location.search).get("pulsoMenu");
+      if (p === "1" || p === "0") window.sessionStorage.setItem("pulsoMenu", p);
+    } catch {
+      // sessionStorage bloqueado: el Sidebar se queda con su valor por defecto.
+    }
+  }, []);
+
   useEffect(() => {
     if (loading) return;
     if (!user) router.replace("/login");
