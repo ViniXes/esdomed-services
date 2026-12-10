@@ -4,6 +4,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { serviciosPorTipoMedico } from "@/lib/cuidadosCriticos";
 import { normalizarUsername, usernameValido } from "@/lib/username";
 import { esTipoBaja } from "@/lib/bajaUsuarios";
+import { COL_CONTACTOS_EMERGENCIA } from "@/lib/contactosEmergencia";
 import { esEstacionCE } from "@/lib/consultaExterna/especialidades";
 import { esAreaDeCuenta } from "@/lib/consultaExterna/trabajoSocial";
 import type { TipoMedicoCuidadosCriticos, UserRole } from "@/types";
@@ -294,6 +295,8 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ u
 
   await adminAuth.deleteUser(uid);
   await adminDb.collection("usuarios").doc(uid).delete();
+  // Datos de sus familiares: no se quedan sin dueño.
+  await adminDb.collection(COL_CONTACTOS_EMERGENCIA).doc(uid).delete();
 
   return NextResponse.json({ ok: true });
 }

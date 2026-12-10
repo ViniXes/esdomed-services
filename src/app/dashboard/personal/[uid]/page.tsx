@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import type { UserProfile } from "@/types";
 import { esEnMemoria, fechaBajaCorta } from "@/lib/bajaUsuarios";
+import { ContactosEmergenciaFicha } from "@/components/personal/ContactosEmergenciaFicha";
 import { EvaluacionesPersonal } from "@/components/personal/EvaluacionesPersonal";
 import { ArrowLeft, Award, CalendarRange, ClipboardCheck, IdCard, TriangleAlert, UserRound } from "lucide-react";
 
@@ -125,6 +126,7 @@ export default function FichaEmpleadoPage({ params }: { params: Promise<{ uid: s
           )}
         </div>
       )}
+      {tab === "datos" && !memoria && <ContactosEmergenciaFicha uid={persona.uid} />}
 
       {tab === "evaluaciones" && (
         <EvaluacionesPersonal key="evaluacion" categoria="evaluacion" empleadoId={persona.uid} empleadoNombre={persona.nombre} puedeGestionar={esAdmin} anio={anio} onAnio={setAnio} />

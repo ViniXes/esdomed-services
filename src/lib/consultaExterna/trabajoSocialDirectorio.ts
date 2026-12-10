@@ -10,6 +10,7 @@
 // Pura: la usan la API, la pantalla y scripts/test-trabajo-social-ce.mjs.
 
 import { DEPARTAMENTOS_SV } from "@/lib/divisionPolitica";
+import { normalizarTelefono } from "@/lib/telefono";
 import { esFecha, normalizarDui, type Opcion, type Resultado } from "./trabajoSocial";
 
 export const COL_TS_DIRECTORIO = "consulta_externa_ts_directorio";
@@ -89,21 +90,6 @@ export function fichaSugerida(paciente: { dui?: string }): FichaDirectorio {
 // ── Formato ─────────────────────────────────────────────────────────────────
 
 const texto = (v: unknown, max: number): string => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-
-/**
- * "71234567" → "7123-4567". Con código de país se conserva ("+50212345678");
- * el de El Salvador se quita. Vacío si no se escribió; null si no es un teléfono.
- */
-export function normalizarTelefono(v: unknown): string | null {
-  const s = String(v ?? "").trim();
-  if (!s) return "";
-  const conMas = s.startsWith("+");
-  let d = s.replace(/\D/g, "");
-  if (d.length === 11 && d.startsWith("503")) d = d.slice(3);
-  if (d.length === 8) return `${d.slice(0, 4)}-${d.slice(4)}`;
-  if (d.length >= 7 && d.length <= 15) return `${conMas ? "+" : ""}${d}`;
-  return null;
-}
 
 /** Años cumplidos entre dos fechas "YYYY-MM-DD". */
 function aniosEntre(desde: string, hasta: string): number {

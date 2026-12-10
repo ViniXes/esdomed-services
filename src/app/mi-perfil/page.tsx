@@ -3,19 +3,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Camera, KeyRound, Mail, Moon, Palette, ShieldCheck, Sun, UserRound } from "lucide-react";
+import { ArrowLeft, Camera, HeartPulse, KeyRound, Mail, Moon, Palette, ShieldCheck, Sun, UserRound } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { Avatar } from "@/components/cuenta/Avatar";
+import { SeccionContactosEmergencia } from "@/components/cuenta/SeccionContactosEmergencia";
 import { SeccionFoto } from "@/components/cuenta/SeccionFoto";
 import { SeccionCorreo } from "@/components/cuenta/SeccionCorreo";
 import { FormCambioContrasena } from "@/components/cuenta/FormCambioContrasena";
 import { SeccionSegundoFactor } from "@/components/cuenta/SeccionSegundoFactor";
 import { etiquetaRol, puedeTenerPerfil, rutaInicio, servicioOArea } from "@/lib/cuenta";
 
-// Mi perfil: la cuenta de cada persona (datos, foto, correo personal,
-// contraseña y apariencia). Página propia, fuera de los portales, para que se
+// Mi perfil: la cuenta de cada persona (datos, contactos de emergencia, foto,
+// correo personal, contraseña y apariencia). Página propia, fuera de los portales, para que se
 // llegue igual desde cualquier menú (médico, ESDOMED, enfermería, Consulta
 // Externa…) con el enlace del Sidebar. Las cuentas compartidas y de pantalla
 // no la tienen (lib/cuenta.ts → puedeTenerPerfil).
@@ -132,6 +133,11 @@ export default function MiPerfilPage() {
             {profile.jvpm && <Dato etiqueta="JVPM" valor={profile.jvpm} mono />}
             {profile.codigoMarcacion && <Dato etiqueta="Código de marcación" valor={profile.codigoMarcacion} mono />}
           </dl>
+        </Seccion>
+
+        <Seccion id="contactos" icon={HeartPulse} titulo="Contactos de emergencia"
+          descripcion="Familiares a quienes llamar si te pasa algo en el trabajo. Solo los ven tú y la administración del sistema.">
+          <SeccionContactosEmergencia />
         </Seccion>
 
         <Seccion id="foto" icon={Camera} titulo="Foto de perfil"

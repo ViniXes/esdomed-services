@@ -8,13 +8,14 @@ import { ArrowLeft, BookUser, ChevronRight, FileX, Globe, House, IdCard, Loader2
 import { DateField } from "@/components/ui/DateField";
 import { DEPARTAMENTOS_SV, municipiosDe } from "@/lib/divisionPolitica";
 import { PARENTESCOS } from "@/lib/parentescos";
+import { normalizarTelefono } from "@/lib/telefono";
 import { hoySV } from "@/lib/consultaExterna/actualizaciones";
 import { especialidadPorId } from "@/lib/consultaExterna/especialidades";
 import { nombrePropio } from "@/lib/consultaExterna/nombres";
 import { normalizarDui, type PacienteTSCE } from "@/lib/consultaExterna/trabajoSocial";
 import {
   NACIONALIDADES, NACIONALIDAD_SV, PAISES, SEXOS, TIPOS_DOCUMENTO, ZONAS, camposCambiados, domicilioTexto, edadDe, fichaSugerida, labelDocumento,
-  labelSexo, labelZona, municipioDeDistrito, normalizarTelefono, validarFicha, type FichaDirectorio, type FichaGuardada,
+  labelSexo, labelZona, municipioDeDistrito, validarFicha, type FichaDirectorio, type FichaGuardada,
 } from "@/lib/consultaExterna/trabajoSocialDirectorio";
 import { BuscadorCitado, type Elegido } from "./BuscadorCitado";
 import { RUTAS_TS, mensaje, useTS } from "./contexto";

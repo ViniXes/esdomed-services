@@ -188,14 +188,16 @@ function transpilar(ruta, requerir) {
   return mod.exports;
 }
 const division = transpilar("../src/lib/divisionPolitica.ts", () => ({}));
-const d = transpilar("../src/lib/consultaExterna/trabajoSocialDirectorio.ts", (r) => (r === "./trabajoSocial" ? m : r === "@/lib/divisionPolitica" ? division : {}));
+const telefono = transpilar("../src/lib/telefono.ts", () => ({}));
+const enlaces = { "./trabajoSocial": m, "@/lib/divisionPolitica": division, "@/lib/telefono": telefono };
+const d = transpilar("../src/lib/consultaExterna/trabajoSocialDirectorio.ts", (r) => enlaces[r] ?? {});
 
 assert.equal(d.idDirectorio("nom:PEREZ, JOSE"), "nom%3APEREZ%2C%20JOSE", "la clave sirve de id aunque traiga comas");
-assert.equal(d.normalizarTelefono("7123 4567"), "7123-4567");
-assert.equal(d.normalizarTelefono("+503 7123-4567"), "7123-4567", "el código de El Salvador se quita");
-assert.equal(d.normalizarTelefono("+502 1234 5678"), "+50212345678", "el de otro país se conserva");
-assert.equal(d.normalizarTelefono(""), "");
-assert.equal(d.normalizarTelefono("12345"), null);
+assert.equal(telefono.normalizarTelefono("7123 4567"), "7123-4567");
+assert.equal(telefono.normalizarTelefono("+503 7123-4567"), "7123-4567", "el código de El Salvador se quita");
+assert.equal(telefono.normalizarTelefono("+502 1234 5678"), "+50212345678", "el de otro país se conserva");
+assert.equal(telefono.normalizarTelefono(""), "");
+assert.equal(telefono.normalizarTelefono("12345"), null);
 
 const ficha = (x) => d.validarFicha({ telefono: "71234567", ...x }, HOY);
 assert.ok(ficha({}).ok);
