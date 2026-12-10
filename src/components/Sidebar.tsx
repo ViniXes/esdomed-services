@@ -512,6 +512,9 @@ export function Sidebar({
   const mobileDrawerWidth = variant === "portal" ? "w-72" : "w-64";
   // Embebido en PULSO (iframe del menú «ESDOMED Services»): PULSO pone su
   // propio menú, así que aquí no se dibuja el lateral ni la barra móvil.
+  // PULSO abre las pantallas con ?pulsoMenu=1 cuando él mismo pone el menú
+  // (admins) y con ?pulsoMenu=0 cuando la persona navega con el menú propio de
+  // services (usuarios no admin, 2026-12-10). Se recuerda en la pestaña.
   const [embebido, setEmbebido] = useState(false);
   useEffect(() => {
     let dentro = false;
@@ -520,7 +523,17 @@ export function Sidebar({
     } catch {
       dentro = true;
     }
-    setEmbebido(dentro);
+    let menuPulso = false;
+    if (dentro) {
+      try {
+        const p = new URLSearchParams(window.location.search).get("pulsoMenu");
+        if (p === "1" || p === "0") window.sessionStorage.setItem("pulsoMenu", p);
+        menuPulso = window.sessionStorage.getItem("pulsoMenu") === "1";
+      } catch {
+        menuPulso = false;
+      }
+    }
+    setEmbebido(dentro && menuPulso);
   }, []);
 
   useEffect(() => {
