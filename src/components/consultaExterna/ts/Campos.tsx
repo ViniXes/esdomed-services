@@ -166,7 +166,7 @@ export function DetallesGestion({ valor, onChange, especialidadId, areaSiempre =
   );
 }
 
-/** Adulto mayor, privado de libertad: se marcan solo si aplican. `sinCita`: además, externo o demanda espontánea. */
+/** Menor de edad, adulto mayor, privado de libertad: se marcan solo si aplican. `sinCita`: además, externo o demanda espontánea. */
 export function CamposPoblacion({ valor, onChange, sinCita }: { valor: string[]; onChange: (v: string[]) => void; sinCita: boolean }) {
   return (
     <div>

@@ -71,6 +71,14 @@ assert.equal(gestion({ tipo: "programa_mas", area: "cardiologia" }).datos.area, 
 assert.equal(gestion({ tipo: "rastreo", medico: "Dr. X" }).datos.medico, "", "médico solo donde se pide");
 assert.deepEqual(gestion({ poblacion: ["adulto_mayor", "otra"] }).datos.poblacion, ["adulto_mayor"]);
 
+// ── Menor de edad o adulto mayor, nunca las dos ──
+assert.equal(m.labelPoblacion("menor_edad"), "Menor de edad");
+assert.deepEqual(gestion({ poblacion: ["menor_edad", "privado_libertad"] }).datos.poblacion, ["menor_edad", "privado_libertad"]);
+assert.deepEqual(m.marcarPoblacion(["adulto_mayor", "externo"], "menor_edad"), ["externo", "menor_edad"], "quita adulto mayor y deja lo demás");
+assert.deepEqual(m.marcarPoblacion(["menor_edad"], "adulto_mayor"), ["adulto_mayor"]);
+assert.equal(gestion({ poblacion: ["menor_edad", "adulto_mayor"] }).error, "Marque solo una: menor de edad o adulto mayor.");
+assert.deepEqual(m.poblacionAplicable(["menor_edad"], false), ["menor_edad"], "también a un paciente citado");
+
 // ── Fuera de la agenda: externo o demanda espontánea, una u otra ──
 assert.deepEqual(m.MARCAS_SIN_CITA.map((p) => p.id), ["externo", "demanda_espontanea"]);
 assert.deepEqual(m.marcarPoblacion(["adulto_mayor"], "externo"), ["adulto_mayor", "externo"]);
@@ -78,7 +86,7 @@ assert.deepEqual(m.marcarPoblacion(["adulto_mayor", "externo"], "demanda_esponta
 assert.deepEqual(m.marcarPoblacion(["externo"], "externo"), [], "tocarla de nuevo la quita");
 assert.deepEqual(m.marcarPoblacion(["externo"], "privado_libertad"), ["externo", "privado_libertad"]);
 assert.deepEqual(gestion({ poblacion: ["demanda_espontanea"] }).datos.poblacion, ["demanda_espontanea"]);
-assert.ok(!gestion({ poblacion: ["externo", "demanda_espontanea"] }).ok, "las dos a la vez no");
+assert.equal(gestion({ poblacion: ["externo", "demanda_espontanea"] }).error, "Marque solo una: paciente externo o demanda espontánea.");
 assert.deepEqual(m.poblacionAplicable(["adulto_mayor", "externo"], true), ["adulto_mayor", "externo"]);
 assert.deepEqual(m.poblacionAplicable(["adulto_mayor", "externo"], false), ["adulto_mayor"], "a un citado no le aplican");
 

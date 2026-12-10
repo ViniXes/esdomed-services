@@ -332,6 +332,7 @@ export const MEDIOS: Opcion[] = [
 ];
 /** `sinCita`: solo para quien no está en la agenda, una u otra (pedido del usuario, 2026-12-09). */
 export const POBLACIONES: (Opcion & { sinCita?: boolean })[] = [
+  { id: "menor_edad", label: "Menor de edad" },
   { id: "adulto_mayor", label: "Adulto mayor" },
   { id: "privado_libertad", label: "Privado de libertad" },
   { id: "externo", label: "Paciente externo", sinCita: true },
@@ -340,10 +341,14 @@ export const POBLACIONES: (Opcion & { sinCita?: boolean })[] = [
 export const MARCAS_SIN_CITA = POBLACIONES.filter((p) => p.sinCita);
 const esMarcaSinCita = (id: string) => MARCAS_SIN_CITA.some((p) => p.id === id);
 
-/** Marca o desmarca una condición del paciente. Externo y demanda espontánea se excluyen entre sí. */
+/** Pares de marcas que un paciente no puede tener a la vez: se elige una u otra. */
+const UNA_U_OTRA = [["menor_edad", "adulto_mayor"], ["externo", "demanda_espontanea"]];
+const seExcluyen = (a: string, b: string) => a !== b && UNA_U_OTRA.some((par) => par.includes(a) && par.includes(b));
+
+/** Marca o desmarca una condición del paciente; al marcarla se quita la que no puede ir con ella. */
 export function marcarPoblacion(valor: string[], id: string): string[] {
   if (valor.includes(id)) return valor.filter((x) => x !== id);
-  return [...(esMarcaSinCita(id) ? valor.filter((x) => !esMarcaSinCita(x)) : valor), id];
+  return [...valor.filter((x) => !seExcluyen(x, id)), id];
 }
 
 /** Lo que se guarda: a un paciente de la agenda no le aplican las marcas de quien no tiene cita. */
@@ -560,7 +565,8 @@ export function validarGestion(v: unknown): Resultado<DatosGestion> {
   const detalle = t.detalles?.some((d) => d.id === o.detalle) ? String(o.detalle) : "";
   if (t.detalles && !detalle) return falla("Elija qué se gestionó.");
   if (!esAreaTSCE(o.area)) return falla("Elija el área.");
-  if (poblacion.filter(esMarcaSinCita).length > 1) return falla("Marque solo una: paciente externo o demanda espontánea.");
+  const choque = UNA_U_OTRA.find((par) => par.every((id) => poblacion.includes(id)));
+  if (choque) return falla(`Marque solo una: ${choque.map((id) => labelPoblacion(id).replace(/ \(.*\)$/, "").toLowerCase()).join(" o ")}.`);
   let procedencia: ProcedenciaTS | "" = "";
   let establecimiento = "";
   if (t.pideProcedencia) {
