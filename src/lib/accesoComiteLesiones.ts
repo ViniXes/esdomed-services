@@ -23,3 +23,13 @@ export function veComiteCompleto(profile?: UserProfile | null) {
 export function soloConsultaAvisos(profile?: UserProfile | null) {
   return profile?.role === "esdomed" || profile?.role === "asistente_esdomed" || profile?.role === "admin";
 }
+
+/**
+ * El admin consulta los ingresos por lesión desde Reportes en SOLO LECTURA: ve
+ * el tamizaje y lo que decidió el comité, pero no revisa casos ni le pide avisos
+ * a los médicos (las reglas tampoco lo dejan). ESDOMED no entra: las reglas no
+ * le abren las revisiones del comité.
+ */
+export function soloConsultaIngresosLesion(profile?: UserProfile | null) {
+  return profile?.role === "admin";
+}

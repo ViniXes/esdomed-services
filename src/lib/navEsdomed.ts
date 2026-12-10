@@ -1,5 +1,5 @@
 import {
-  Activity, Ambulance, ArrowRightLeft, BarChart3, BedDouble, Briefcase, Building2, CalendarCheck2, CalendarClock,
+  Activity, Ambulance, ArrowRightLeft, Bandage, BarChart3, BedDouble, Briefcase, Building2, CalendarCheck2, CalendarClock,
   CalendarRange, ChartPie, ClipboardCheck, ClipboardList, ClipboardPen, Contact,
   DoorOpen, FileClock, FileCode2, FileInput, FileSearch, FileText, FingerprintPattern, FolderOpen, HandHeart, HeartPulse,
   History, LayoutDashboard, LayoutGrid, ListChecks, LogIn, NotebookPen, Phone, PhoneCall, Printer, Radar,
@@ -10,6 +10,7 @@ import type { NavItem } from "@/components/Sidebar";
 import type { Pendientes } from "@/contexts/NotificacionesContext";
 import type { UserProfile } from "@/types";
 import { construirMenu, type SeccionNav } from "@/lib/navRegistro";
+import { soloConsultaIngresosLesion } from "@/lib/accesoComiteLesiones";
 import { esJefeCuidadosCriticos, puedeVerModuloCuidadosCriticos } from "@/lib/accesoCuidadosCriticos";
 import { esPersonalPlan } from "@/lib/esdomed/plan";
 import { entraConsultaExterna } from "@/lib/accesoConsultaExterna";
@@ -136,6 +137,8 @@ const MENU_ESDOMED: SeccionNav[] = [
       { href: "/dashboard/reportes/traslados", label: "Traslados de cama", icon: ArrowRightLeft },
       // Datos mensuales de UCI / UCIN para copiar a la hoja de indicadores en Drive.
       { href: "/dashboard/reportes/matriz-uci", label: "Matriz UCI para Drive", icon: Activity, visibleSi: esAdmin },
+      // Tamizaje del Comité de Lesiones, en solo consulta.
+      { href: "/dashboard/reportes/lesiones-ingresos", label: "Ingresos por lesión", icon: Bandage, visibleSi: soloConsultaIngresosLesion },
       { href: "/dashboard/productividad/esdomed", label: "Productividad", icon: TrendingUp },
     ],
   },

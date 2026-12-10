@@ -6,6 +6,7 @@ import {
 } from "@/lib/firestoreMeter";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { soloConsultaIngresosLesion } from "@/lib/accesoComiteLesiones";
 import { DateField } from "@/components/ui/DateField";
 import { calcularEdad, toDate, ESTADO_LABEL as ESTADO_PACIENTE_LABEL, ESTADO_BADGE } from "@/lib/pacientes/helpers";
 import {
@@ -101,6 +102,8 @@ const hoyISO = () => {
 
 export default function LesionesIngresosPage() {
   const { profile } = useAuth();
+  // El admin abre esta misma vista desde Reportes: consulta, no revisa ni solicita.
+  const soloLectura = soloConsultaIngresosLesion(profile);
 
   const [fechaDesde, setFechaDesde] = useState(primerDiaDelMes());
   const [fechaHasta, setFechaHasta] = useState(hoyISO());
@@ -348,7 +351,7 @@ export default function LesionesIngresosPage() {
   const puedeGuardar = !!resultado && (resultado === "no_corresponde" || !!categoria);
 
   const guardarRevision = async () => {
-    if (!revisando?.paciente.id || !profile || !puedeGuardar) return;
+    if (soloLectura || !revisando?.paciente.id || !profile || !puedeGuardar) return;
     setGuardando(true);
     setErrGuardar(null);
     const p = revisando.paciente;
@@ -389,7 +392,7 @@ export default function LesionesIngresosPage() {
   // Difunde el caso a la bandeja CONAPINA/FGR de todos los médicos. La
   // categoría sugerida sale de la revisión (o del código, si aún no se revisó).
   const enviarSolicitud = async () => {
-    if (!solicitando || !profile) return;
+    if (soloLectura || !solicitando || !profile) return;
     const nota = notaSolicitud.trim();
     if (nota.length > SOLICITUD_NOTA_MAX) {
       setErrSolicitud(`La nota no puede pasar de ${SOLICITUD_NOTA_MAX} caracteres.`);
@@ -473,7 +476,11 @@ export default function LesionesIngresosPage() {
         </div>
         <div>
           <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 font-heading">Ingresos por lesiones intencionales</h1>
-          <p className="mt-0.5 text-xs text-slate-500">Tamizaje de expedientes con diagnóstico de lesión, para revisar caso por caso</p>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {soloLectura
+              ? "Tamizaje del Comité de Lesiones Intencionales, en solo consulta"
+              : "Tamizaje de expedientes con diagnóstico de lesión, para revisar caso por caso"}
+          </p>
         </div>
       </div>
 
@@ -484,7 +491,7 @@ export default function LesionesIngresosPage() {
           <h2 className="mt-0.5 text-lg font-bold text-slate-900 dark:text-slate-100 font-heading">Buscar ingresos con lesión</h2>
           <p className="mt-0.5 text-xs text-slate-500">
             La lista es de <strong>candidatos</strong>: todo ingreso con diagnóstico de traumatismo, intoxicación o causa
-            externa. Revise cada uno para decidir si el hecho fue accidente de tránsito, violencia o autoinfligido.
+            externa. {soloLectura ? "El comité revisa" : "Revise"} cada uno para decidir si el hecho fue accidente de tránsito, violencia o autoinfligido.
           </p>
         </div>
 
@@ -685,7 +692,7 @@ export default function LesionesIngresosPage() {
                                 className="inline-flex items-center gap-1 rounded-md border border-orange-200 bg-orange-50 px-2 py-0.5 text-[11px] font-semibold text-orange-700 dark:border-orange-900 dark:bg-orange-950/50 dark:text-orange-400">
                                 <Megaphone size={11} /> Solicitada
                               </span>
-                            ) : (
+                            ) : !soloLectura && (
                               <button
                                 onClick={e => { e.stopPropagation(); abrirSolicitud(f); }}
                                 title="Pedir al área médica que lo notifique"
@@ -746,7 +753,7 @@ export default function LesionesIngresosPage() {
           <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900">
             <div className="sticky top-0 flex items-center justify-between rounded-t-2xl border-b border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
               <h2 className="flex items-center gap-2 font-bold text-slate-900 dark:text-slate-100 font-heading">
-                <ClipboardCheck size={16} className="text-cyan-500" /> Revisar ingreso
+                <ClipboardCheck size={16} className="text-cyan-500" /> {soloLectura ? "Detalle del ingreso" : "Revisar ingreso"}
               </h2>
               <button onClick={() => setRevisando(null)} className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"><X size={16} /></button>
             </div>
@@ -774,6 +781,8 @@ export default function LesionesIngresosPage() {
                 )}
               </div>
 
+              {soloLectura ? <RevisionDelComite revision={revisando.revision} /> : (
+              <>
               <div>
                 <label className="mb-2 block text-xs font-medium text-slate-500">
                   ¿El hecho corresponde a un caso notificable? <span className="text-red-500">*</span>
@@ -849,17 +858,21 @@ export default function LesionesIngresosPage() {
                   <span className="text-xs">{errGuardar}</span>
                 </div>
               )}
+              </>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 rounded-b-2xl border-t border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/50">
               <button onClick={() => setRevisando(null)} disabled={guardando}
                 className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-                Cancelar
+                {soloLectura ? "Cerrar" : "Cancelar"}
               </button>
-              <button onClick={guardarRevision} disabled={guardando || !puedeGuardar}
-                className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-50">
-                <ClipboardCheck size={14} /> {guardando ? "Guardando..." : "Guardar revisión"}
-              </button>
+              {!soloLectura && (
+                <button onClick={guardarRevision} disabled={guardando || !puedeGuardar}
+                  className="flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500 disabled:opacity-50">
+                  <ClipboardCheck size={14} /> {guardando ? "Guardando..." : "Guardar revisión"}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -929,6 +942,45 @@ export default function LesionesIngresosPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Lo que decidió el comité sobre un ingreso, para quien solo consulta. */
+function RevisionDelComite({ revision }: { revision: RevisionLesion | null }) {
+  if (!revision) {
+    return (
+      <p className="flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-400">
+        <ClipboardCheck size={14} className="shrink-0" /> El comité aún no ha revisado este ingreso.
+      </p>
+    );
+  }
+  const cat = revision.resultado === "corresponde" ? revision.categoria : null;
+  const revisadoEn = toDate(revision.revisadoEn);
+  return (
+    <dl className="space-y-3">
+      <div>
+        <dt className="text-xs font-medium text-slate-500">Decisión del comité</dt>
+        <dd className="mt-1 flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-slate-100">
+          {revision.resultado === "corresponde" ? "Corresponde a un caso notificable" : "No corresponde"}
+          {cat && (
+            <span className={`rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${TIPO_CASO_CHIP[cat]}`}>
+              {TIPO_CASO_LABEL[cat]}
+            </span>
+          )}
+        </dd>
+      </div>
+      <div>
+        <dt className="text-xs font-medium text-slate-500">Observación</dt>
+        <dd className="mt-1 whitespace-pre-line text-slate-700 dark:text-slate-300">{revision.observacion || "Sin observación."}</dd>
+      </div>
+      <div>
+        <dt className="text-xs font-medium text-slate-500">Revisado por</dt>
+        <dd className="mt-1 text-slate-700 dark:text-slate-300">
+          {revision.revisadoPorNombre}
+          {revisadoEn && `, ${revisadoEn.toLocaleString("es-SV", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}`}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
