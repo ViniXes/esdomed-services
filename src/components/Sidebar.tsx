@@ -610,9 +610,8 @@ export function Sidebar({
     regreso,
   };
 
-  // Solo en /dashboard, cuyo menú PULSO ya replica; los subsistemas (Consulta
-  // Externa, Mi horario, Horarios por área) conservan su menú propio.
-  const ocultarEnPulso = embebido && (pathname === "/dashboard" || pathname.startsWith("/dashboard/"));
+  // Con ?pulsoMenu=1 PULSO pone el menú en su propio lateral: aquí no se dibuja en ninguna ruta (2026-12-10).
+  const ocultarEnPulso = embebido;
   if (ocultarEnPulso) return <MarcaEmbebido />;
 
   return (
