@@ -1441,17 +1441,23 @@ function completarTipoAfiliacionEnvuelta(doc: DocumentoExtraido, valorLeido: str
 // ─── Documento de identidad: SIMMOW solo recibe DUI ────────────────────────
 
 /**
- * ¿El texto entre «Tipo documento:» y «Tipo de afiliación:» corresponde a un DUI?
- * El DUI viene solo como número (8 dígitos + verificador) o con «Documento Único de
- * Identidad»; un extranjero trae «Otros», «Pasaporte», carné de residente… con su propio
- * número, que SIMMOW no acepta (su casilla es de DUI).
+ * ¿El texto entre «Tipo documento:» y «Tipo de afiliación:» trae un DUI? Lo decide la estructura
+ * del número, no el texto del tipo (que el PDF parte en dos líneas: «Documento» / «Único Identidad»):
+ * 8 dígitos, guion y 1 dígito verificador (04359263-4), a veces con espacio tras el guion
+ * («03806397- 7») o los 9 dígitos juntos. Un extranjero trae «Otros», pasaporte, carné… con otro
+ * número (p. ej. «1649 52853 2205»), que SIMMOW no acepta: su casilla es de DUI.
  */
+const RE_DUI_ESTRUCTURA = /(?<!\d)(\d{8})\s*-\s*(\d)(?!\d)|(?<!\d)(\d{9})(?!\d)/;
+
+export function duiEnSegmento(segmento: string): string {
+  const m = segmento.match(RE_DUI_ESTRUCTURA);
+  return m ? (m[1] ?? "") + (m[2] ?? "") + (m[3] ?? "") : "";
+}
+
 export function esSegmentoDocumentoDui(segmento: string): boolean {
-  const s = sinAcentos(segmento).trim().toLowerCase();
-  if (!s) return true;
-  if (/pasaporte|otros?\b|carn|residen|partida|licencia|extranjer|minoridad|cedula/.test(s)) return false;
-  if (/[a-z]/.test(s)) return /dui|unico|identidad|responsable/.test(s);
-  return /^\d{8,9}$/.test(s.replace(/\D/g, ""));
+  // Vacío: la etiqueta quedó partida y se resuelve con la lógica de siempre.
+  if (!segmento.trim()) return true;
+  return duiEnSegmento(segmento) !== "";
 }
 
 /**
@@ -1538,6 +1544,17 @@ export function extraerFieh(doc: DocumentoExtraido): ResultadoExtraccion {
     datos.TIPO_DOCUMENTO = "";
     datos.TIPO_DOCUMENTO_VALOR = "";
     datos.NUM_DOCUMENTO = "";
+  } else if (segmentoDocumento) {
+    // El DUI se toma de su estructura (8 dígitos, guion, verificador), también partido.
+    const dui = duiEnSegmento(segmentoDocumento);
+    if (dui) datos.NUM_DOCUMENTO = dui;
+  }
+  // Validador final por estructura: un DUI son 9 dígitos (8 + verificador). Si lo extraído no
+  // tiene esa forma no se descarta (podría ser un DUI con el verificador perdido): se avisa.
+  if (datos.NUM_DOCUMENTO && !/^\d{9}$/.test(datos.NUM_DOCUMENTO)) {
+    advertencias.push(
+      "El número de documento «" + datos.NUM_DOCUMENTO + "» no tiene la forma de un DUI (8 dígitos y verificador): revíselo."
+    );
   }
 
   // "Tipo de afiliación:" a veces se parte en dos líneas visuales en el PDF
