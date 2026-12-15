@@ -244,7 +244,7 @@ export const TIPOS_GESTION_TS_CE: TipoGestionTSCE[] = [
     id: "bcr", label: "Calendarización para BCR", grupo: "hemato_onco",
     pasos: [LLAMADA, { id: "envio_programacion", label: "Envío de programación HES" }],
   },
-  { id: "paciente_reprobado", label: "Actualización de paciente reprobado", grupo: "hemato_onco", pasos: [LLAMADA] },
+  { id: "paciente_reprobado", label: "Revisión del paciente", grupo: "hemato_onco", pasos: [LLAMADA] },
 ];
 
 export const tipoGestion = (id: string): TipoGestionTSCE | undefined => TIPOS_GESTION_TS_CE.find((t) => t.id === id);
