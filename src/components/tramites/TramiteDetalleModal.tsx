@@ -20,7 +20,10 @@ import {
 
 // Ficha de un trámite de personal: resumen, recorrido (quién y cuándo),
 // adjuntos y la respuesta de administración. Si el trámite está pendiente,
-// trae el formulario de resolución.
+// trae el formulario de resolución. La abre también su dueño en Mis trámites
+// (`propio`, ver FichaMiTramite): ahí no van los bloques que la administración
+// se escribe a sí misma (justificación de una excepción, motivo de deshacer un
+// rechazo), solo el recorrido.
 
 export interface ResolucionTramite {
   accion: "aprobado" | "rechazado";
@@ -408,7 +411,7 @@ function pasosDe(t: TramitePersonal): Paso[] {
   const revisado = toDate(t.revisadoEn);
   const actualizado = toDate(t.actualizadoEn);
   const pasos: Paso[] = [
-    { titulo: faltaRecibidoRrhh(t) ? "Hoja impresa" : t.estado === "subido" ? "Subido" : "Presentado", detalle: creado ? fechaHora(creado) : undefined, por: t.empleadoNombre, tono: "azul", hecho: true },
+    { titulo: faltaRecibidoRrhh(t) ? "Hoja impresa" : t.estado === "subido" ? "Subido" : "Presentado", detalle: creado ? fechaHora(creado) : undefined, por: t.presentadoPor?.nombre ?? t.empleadoNombre, tono: "azul", hecho: true },
   ];
   // Deshacer un rechazo borra la revisión del trámite: la vigente es siempre posterior.
   for (const r of t.reaperturas ?? []) {
@@ -713,7 +716,7 @@ function AvisoPermisos({ tono, titulo, texto, items }: { tono: "ambar" | "rose";
 const esImagen = (nombre: string) => /\.(png|jpe?g|webp|gif|heic)$/i.test(nombre);
 
 export function TramiteDetalleModal({
-  tramite: t, onClose, resolucion, avisoSinResolucion, ajusteHoras, anulacion, reapertura,
+  tramite: t, onClose, resolucion, avisoSinResolucion, ajusteHoras, anulacion, reapertura, propio = false, pie,
 }: {
   tramite: TramitePersonal;
   onClose: () => void;
@@ -727,6 +730,10 @@ export function TramiteDetalleModal({
   anulacion?: AnulacionProps;
   /** Trámite rechazado que quien lo ve puede resolver: permite deshacer el rechazo. */
   reapertura?: ReaperturaProps;
+  /** La ve quien lo presentó, no quien lo gestiona. */
+  propio?: boolean;
+  /** Acciones al pie de la ficha (solo cuando no se está resolviendo). */
+  pie?: ReactNode;
 }) {
   const tituloId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -854,12 +861,12 @@ export function TramiteDetalleModal({
                         const en = toDate(a.en);
                         return (
                           <li key={i} className="text-xs leading-5 text-amber-900 dark:text-amber-100">
-                            <p className="flex items-center gap-1.5 font-semibold">
+                            <p className="flex flex-wrap items-center gap-x-1.5 font-semibold">
                               <Clock size={12} className="shrink-0" />
-                              <span className="tabular-nums">{a.horasAnteriores} h → {a.horasNuevas} h</span>
+                              <span className="whitespace-nowrap tabular-nums">{a.horasAnteriores} h → {a.horasNuevas} h</span>
                               {a.extremo && <span className="font-normal opacity-80">· {a.extremo === "inicio" ? "inicio" : "final"}</span>}
-                              <span className="font-normal opacity-80">· {a.porNombre}{en ? ` · ${fechaHora(en)}` : ""}</span>
                             </p>
+                            <p className="pl-[18px] opacity-80">{a.porNombre}{en ? ` · ${fechaHora(en)}` : ""}</p>
                             <p className="mt-0.5 whitespace-pre-line pl-[18px]">{a.justificacion}</p>
                           </li>
                         );
@@ -891,7 +898,7 @@ export function TramiteDetalleModal({
               )}
 
               {t.notas && (
-                <Seccion titulo="Notas del empleado" icon={MessageSquareText}>
+                <Seccion titulo={propio ? "Notas" : "Notas del empleado"} icon={MessageSquareText}>
                   <p className="whitespace-pre-line rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
                     {t.notas}
                   </p>
@@ -902,7 +909,7 @@ export function TramiteDetalleModal({
                 {docs.length === 0 ? (
                   <p className="text-sm text-slate-500 dark:text-slate-400">Sin adjuntos.</p>
                 ) : (
-                  <ul className="grid gap-2 sm:grid-cols-2">
+                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {docs.map((d, i) => {
                       const Icono = esImagen(d.nombre) ? FileImage : FileText;
                       return (
@@ -924,7 +931,7 @@ export function TramiteDetalleModal({
                     })}
                   </ul>
                 )}
-                {admiteControlLicencia(t) && t.id && (
+                {!propio && admiteControlLicencia(t) && t.id && (
                   <Link
                     href={`${rutaControlLicencia([t.id])}&desde=gestion`}
                     className="mt-3 inline-flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-300 dark:hover:bg-blue-900/50"
@@ -938,13 +945,13 @@ export function TramiteDetalleModal({
                 <Seccion titulo={rechazoPrevio ? "Respuesta anterior" : "Respuesta de administración"} icon={MessageSquareText}>
                   {t.estado === "anulado" && <AnulacionRegistrada t={t} />}
                   {(t.estado !== "anulado" || t.comentariosRevision) && <RespuestaAdministracion t={t} anterior={rechazoPrevio} />}
-                  {(t.estado === "aprobado" || t.estado === "anulado") && <ExcepcionRegistrada t={t} />}
+                  {!propio && (t.estado === "aprobado" || t.estado === "anulado") && <ExcepcionRegistrada t={t} />}
                   {anulacion && <AnularPermiso t={t} anulacion={anulacion} />}
                   {reapertura && <DeshacerRechazo reapertura={reapertura} />}
                 </Seccion>
               )}
 
-              {!!t.reaperturas?.length && (
+              {!propio && !!t.reaperturas?.length && (
                 <Seccion titulo={t.reaperturas.length === 1 ? "Rechazo deshecho" : "Rechazos deshechos"} icon={Undo2}>
                   <ReaperturasRegistradas t={t} />
                 </Seccion>
@@ -1019,6 +1026,12 @@ export function TramiteDetalleModal({
             </form>
           )}
         </div>
+
+        {!resolucion && pie && (
+          <footer className="flex flex-wrap items-center justify-end gap-2 max-sm:[&>a]:flex-auto max-sm:[&>button]:flex-auto border-t border-slate-100 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-6 dark:border-slate-800">
+            {pie}
+          </footer>
+        )}
 
         {resolucion && (
           <footer className="border-t border-slate-100 px-5 py-4 sm:px-6 dark:border-slate-800">

@@ -6,6 +6,7 @@ import { AlertTriangle, Check, X } from "lucide-react";
 
 // Piezas comunes de las pantallas del SIS (solicitudes, usuarios deshabilitados
 // e Inicio de DIMES). Mismo vocabulario que Trabajo Social de Consulta Externa.
+// También las usa Trámites de personal (lista y ficha del empleado).
 
 const foco = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500";
 const focoHero = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";

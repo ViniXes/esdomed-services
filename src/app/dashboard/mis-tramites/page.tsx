@@ -1,14 +1,13 @@
 "use client";
 
 import { Suspense, useEffect, useState, useRef } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { collection, query, where, orderBy, onSnapshot, addDoc, updateDoc, doc, getDoc, deleteField, Timestamp } from "@/lib/firestoreMeter";
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { db, storage } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
-import { FileText, Plus, Upload, X, CheckCircle2, Clock, File, Pencil, AlertTriangle, Paperclip, Printer, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2, Repeat, Lock } from "lucide-react";
-import type { UserProfile, TramitePersonal, CategoriaTramitePersonal, EstadoTramitePersonal, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
+import { FileText, Plus, Upload, X, CheckCircle2, ClipboardList, Clock, File, AlertTriangle, Paperclip, CalendarDays, ChevronLeft, Wallet, WalletCards, Check, Trash2, Repeat } from "lucide-react";
+import type { UserProfile, TramitePersonal, CategoriaTramitePersonal, FilaPlanTrabajo, ReclamoMarcacion } from "@/types";
 import { toDate } from "@/lib/pacientes/helpers";
 import { getHorario, esMarcaEspecial, labelMarca } from "@/lib/esdomed/horarios";
 import { filaDeUsuario, formatPeriodo, labelPeriodo, parsePeriodo, PERIODO_ACTUAL } from "@/lib/esdomed/plan";
@@ -16,9 +15,10 @@ import { esPermisoPersonal, minutosDeEtiqueta } from "@/lib/esdomed/permisos-pla
 import { leerPlanes } from "@/lib/esdomed/leerHorario";
 import type { PlanDelMes } from "@/lib/esdomed/miHorario";
 import { fechaCorta, formatoDinero } from "@/lib/inconsistenciasMarcacion/analisis";
-import { rutaHojaInconsistencia } from "@/lib/inconsistenciasMarcacion/formato";
-import { faltaRecibidoRrhh } from "@/lib/tramitesPersonal";
-import { admiteControlLicencia, esperaAprobacionParaLicencia, rutaControlLicencia } from "@/lib/tramites/controlLicencia";
+import { docsDeTramite, faltaRecibidoRrhh } from "@/lib/tramitesPersonal";
+import { FichaMiTramite } from "@/components/tramites/FichaMiTramite";
+import { MisTramitesLista } from "@/components/tramites/MisTramitesLista";
+import { Aviso, botonHero, botonPrimario, botonTextoPeligro, FilasCargando, Hero, Vacio } from "@/components/sis/ui";
 
 const toLocalInput = (val: unknown): string => {
   const d = toDate(val);
@@ -75,35 +75,11 @@ const TARJETAS_PERMISO: { cat: CategoriaTramitePersonal; icono: typeof Wallet; t
 
 const OTRAS_CATEGORIAS = (Object.keys(CATEGORIAS) as CategoriaTramitePersonal[]).filter((c) => !REQUIERE_APROBACION(c));
 
-const ESTADO_BADGE: Record<EstadoTramitePersonal, string> = {
-  "subido": "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  "pendiente": "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
-  "aprobado": "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300",
-  "rechazado": "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300",
-  "anulado": "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
-};
-
-const ESTADO_LABEL: Record<EstadoTramitePersonal, string> = {
-  "subido": "Documento Subido",
-  "pendiente": "Pendiente de Aprobación",
-  "aprobado": "Aprobado",
-  "rechazado": "Rechazado",
-  "anulado": "Anulado",
-};
-
 const inputCls = "w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition";
 
 const MAX_ADJUNTOS = 5;
 
 const SEMANA = ["D", "L", "M", "Mi", "J", "V", "S"];
-
-// Lista de adjuntos de un trámite, compatible con el campo legado de un solo archivo.
-const docsDe = (t: TramitePersonal): { url: string; nombre: string }[] =>
-  t.documentos?.length
-    ? t.documentos
-    : t.documentoUrl
-      ? [{ url: t.documentoUrl, nombre: t.documentoNombre ?? "Documento" }]
-      : [];
 
 const subirArchivos = async (uid: string, lista: File[]): Promise<{ url: string; nombre: string }[]> => {
   const subidos: { url: string; nombre: string }[] = [];
@@ -158,6 +134,10 @@ function MisTramitesVista() {
   const anexarAtendido = useRef(false);
   const [tramites, setTramites] = useState<TramitePersonal[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorCarga, setErrorCarga] = useState(false);
+  const [intento, setIntento] = useState(0);
+  // Ficha abierta: se guarda el id para que muestre siempre el trámite al día.
+  const [fichaId, setFichaId] = useState<string | null>(null);
 
   // ── Wizard ──
   const [showWizard, setShowWizard] = useState(nuevoDesdeUrl);
@@ -232,8 +212,11 @@ function MisTramitesVista() {
     const q = query(collection(db, "tramites_personal"), where("presentadoPor.uid", "==", user.uid));
     return onSnapshot(q, (snap) => {
       setPresentados(snap.docs.map((d) => ({ id: d.id, ...d.data() } as TramitePersonal)).filter((t) => t.empleadoId !== user.uid));
-    }, (err) => console.error("No se pudieron cargar los trámites presentados", err));
-  }, [gestionaAdmin, user]);
+    }, (err) => {
+      console.error("No se pudieron cargar los trámites presentados", err);
+      setErrorCarga(true);
+    });
+  }, [gestionaAdmin, user, intento]);
 
   const listaTramites = [...tramites, ...presentados].sort(
     (a, b) => (toDate(b.creadoEn)?.getTime() ?? 0) - (toDate(a.creadoEn)?.getTime() ?? 0),
@@ -255,10 +238,20 @@ function MisTramitesVista() {
       if (pedido) {
         anexarAtendido.current = true;
         setAdjuntarA(pedido);
-        setDocsAdjuntar(docsDe(pedido));
+        setDocsAdjuntar(docsDeTramite(pedido));
       }
+    }, (err) => {
+      console.error("No se pudieron cargar los trámites", err);
+      setErrorCarga(true);
+      setLoading(false);
     });
-  }, [user, anexarId]);
+  }, [user, anexarId, intento]);
+
+  const reintentarCarga = () => {
+    setErrorCarga(false);
+    setLoading(listaTramites.length === 0);
+    setIntento((n) => n + 1);
+  };
 
   // Quita ?nuevo=1 / ?anexar=… de la URL para que recargar no vuelva a abrirlos.
   useEffect(() => {
@@ -425,7 +418,7 @@ function MisTramitesVista() {
         // Adjuntos quitados durante la edición: se borran de Storage (mejor esfuerzo).
         const original = listaTramites.find(t => t.id === editId);
         if (original) {
-          await eliminarArchivos(docsDe(original).filter(d => !documentos.some(a => a.url === d.url)));
+          await eliminarArchivos(docsDeTramite(original).filter(d => !documentos.some(a => a.url === d.url)));
         }
       } else {
         const payload: Record<string, unknown> = {
@@ -464,8 +457,9 @@ function MisTramitesVista() {
   };
 
   const abrirAdjuntar = (t: TramitePersonal) => {
+    setFichaId(null);
     setAdjuntarA(t);
-    setDocsAdjuntar(docsDe(t));
+    setDocsAdjuntar(docsDeTramite(t));
     setFilesAdjuntar([]);
     if (adjuntarInputRef.current) adjuntarInputRef.current.value = "";
   };
@@ -482,7 +476,7 @@ function MisTramitesVista() {
   // mueve la clasificación.
   const guardarAdjuntos = async () => {
     if (!adjuntarA?.id || !user) return;
-    const quitados = docsDe(adjuntarA).filter(d => !docsAdjuntar.some(a => a.url === d.url));
+    const quitados = docsDeTramite(adjuntarA).filter(d => !docsAdjuntar.some(a => a.url === d.url));
     if (filesAdjuntar.length === 0 && quitados.length === 0) return;
     setSaving(true);
     try {
@@ -547,6 +541,7 @@ function MisTramitesVista() {
   };
 
   const abrirEditar = (t: TramitePersonal) => {
+    setFichaId(null);
     resetForm();
     setEditId(t.id ?? null);
     setCategoria(t.categoria);
@@ -554,7 +549,7 @@ function MisTramitesVista() {
     setFechaInicio(toLocalInput(t.fechaInicio));
     setFechaFin(toLocalInput(t.fechaFin));
     setHoras(t.horas != null ? String(t.horas) : "");
-    setDocsActuales(docsDe(t));
+    setDocsActuales(docsDeTramite(t));
     setReclamo(t.reclamoMarcacion ?? null);
     // Al editar se entra directo al detalle en modo manual (fechas prellenadas).
     setModoManual(true);
@@ -568,184 +563,55 @@ function MisTramitesVista() {
     resetForm();
   };
 
+  const ficha = fichaId ? listaTramites.find((t) => t.id === fichaId) : undefined;
+  const enRevision = listaTramites.filter((t) => t.estado === "pendiente").length;
+
   const resumen = esPermiso ? datosPermiso() : null;
   const resumenValido = resumen && !("error" in resumen) ? resumen : null;
 
   return (
     <div className="p-4 md:p-8 max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#1c1e4d] dark:text-[#c9a892] mb-1">
-            <FileText size={13} /> Mi área
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100 font-heading">Trámites de Personal</h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Sube documentación o solicita permisos con o sin goce de sueldo.
-          </p>
-        </div>
-        <button
-          onClick={abrirNuevo}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition-all shadow-sm"
-        >
-          <Plus size={18} /> Nuevo Trámite
+      <Hero
+        icono={ClipboardList}
+        titulo="Trámites de personal"
+        dato={listaTramites.length > 0
+          ? `${listaTramites.length} ${listaTramites.length === 1 ? "trámite" : "trámites"}${enRevision ? ` · ${enRevision} en revisión` : ""}`
+          : undefined}
+      >
+        <button type="button" onClick={abrirNuevo} className={`${botonHero} w-full sm:w-auto`}>
+          <Plus size={17} aria-hidden="true" /> Nuevo trámite
         </button>
-      </div>
+      </Hero>
+
+      {errorCarga && (
+        <Aviso tipo="error">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            No se pudieron cargar {listaTramites.length > 0 ? "todos tus trámites" : "tus trámites"}. Revisa tu conexión.
+            <button type="button" onClick={reintentarCarga} className={botonTextoPeligro}>Reintentar</button>
+          </span>
+        </Aviso>
+      )}
 
       {loading ? (
-        <div className="flex justify-center py-12">
-          <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-        </div>
-      ) : listaTramites.length === 0 ? (
-        <div className="rounded-3xl border-2 border-dashed border-slate-200 dark:border-slate-800 px-6 py-16 text-center bg-white/50 dark:bg-slate-900/50">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mb-4 shadow-sm">
-            <FileText size={28} />
-          </div>
-          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-100 mb-1.5">Ningún trámite todavía</h3>
-          <p className="text-sm text-slate-500 max-w-sm mx-auto">
-            Aquí aparecerá el historial de todas tus solicitudes y documentos subidos.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {listaTramites.map(t => {
-            const isAprobacion = REQUIERE_APROBACION(t.categoria);
-            const fecha = toDate(t.creadoEn) ?? new Date();
-            const docs = docsDe(t);
-            const faltaRecibido = faltaRecibidoRrhh(t);
+        <FilasCargando etiqueta="Cargando tus trámites" />
+      ) : listaTramites.length > 0 ? (
+        <MisTramitesLista
+          tramites={listaTramites}
+          uid={user?.uid ?? ""}
+          onAbrir={(t) => setFichaId(t.id ?? null)}
+          onAnexar={abrirAdjuntar}
+          onEditar={abrirEditar}
+        />
+      ) : !errorCarga && (
+        <Vacio icono={FileText} titulo="Todavía no has presentado trámites">
+          <button type="button" onClick={abrirNuevo} className={botonPrimario}>
+            <Plus size={16} aria-hidden="true" /> Nuevo trámite
+          </button>
+        </Vacio>
+      )}
 
-            return (
-              <div key={t.id} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all hover:border-blue-300 dark:hover:border-blue-900/50 shadow-sm">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 mb-2">
-                    <span className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md ${ESTADO_BADGE[faltaRecibido ? "pendiente" : t.estado]}`}>
-                      {faltaRecibido ? "Falta foto de recibido" : ESTADO_LABEL[t.estado]}
-                    </span>
-                    {t.tipoSolicitud && (
-                      <span className={`px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider rounded-md ${t.tipoSolicitud === "diferido" ? "bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300" : "bg-sky-100 text-sky-700 dark:bg-sky-950 dark:text-sky-300"}`}>
-                        {t.tipoSolicitud}
-                      </span>
-                    )}
-                    <span className="text-xs text-slate-400 font-medium flex items-center gap-1">
-                      <Clock size={12} />
-                      {fecha.toLocaleDateString("es-SV", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                    {CATEGORIAS[t.categoria]}
-                  </h3>
-                  {t.presentadoPor && (
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {t.empleadoId === user?.uid
-                        ? `Lo presentó ${t.presentadoPor.nombre} a tu nombre`
-                        : `A nombre de ${t.empleadoNombre}`}
-                    </p>
-                  )}
-
-                  {isAprobacion && (t.fechaInicio || t.horas) && (
-                    <div className="mt-2 flex flex-wrap gap-3">
-                      {t.horas && (
-                        <span className="inline-flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg text-xs font-semibold">
-                          {t.horas} horas
-                        </span>
-                      )}
-                      {t.fechaInicio && (
-                        <span className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700">
-                          Inicio: {toDate(t.fechaInicio)?.toLocaleString("es-SV", { dateStyle: "short", timeStyle: "short" }) ?? "-"}
-                        </span>
-                      )}
-                      {t.fechaFin && (
-                        <span className="inline-flex items-center gap-1.5 bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700">
-                          Fin: {toDate(t.fechaFin)?.toLocaleString("es-SV", { dateStyle: "short", timeStyle: "short" }) ?? "-"}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                  {t.reclamoMarcacion && (
-                    <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                      {labelPeriodo(t.reclamoMarcacion.periodo)} · {t.reclamoMarcacion.dias.length} día{t.reclamoMarcacion.dias.length === 1 ? "" : "s"} reclamado{t.reclamoMarcacion.dias.length === 1 ? "" : "s"}:{" "}
-                      {t.reclamoMarcacion.dias.map(d => fechaCorta(d.fecha)).join(", ")}
-                    </p>
-                  )}
-                  {t.notas && <p className="text-xs text-slate-500 italic mt-2.5 line-clamp-2">&ldquo;{t.notas}&rdquo;</p>}
-
-                  {t.comentariosRevision && (t.estado === "aprobado" || t.estado === "rechazado") && (
-                    <div className="mt-3 bg-blue-50 dark:bg-blue-900/20 rounded-xl p-3 border border-blue-100 dark:border-blue-800/30">
-                      <p className="text-[11px] font-bold text-blue-800 dark:text-blue-400 mb-1 uppercase tracking-wider">Respuesta de Administración:</p>
-                      <p className="text-sm text-blue-950 dark:text-blue-200">{t.comentariosRevision}</p>
-                    </div>
-                  )}
-                  {t.estado === "anulado" && (
-                    <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50">
-                      <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Permiso anulado por Administración:</p>
-                      <p className="text-sm text-slate-800 dark:text-slate-100">{t.motivoAnulacion}</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="shrink-0 flex flex-col items-stretch md:items-end gap-2 border-t md:border-t-0 md:border-l border-slate-100 dark:border-slate-800 pt-3 md:pt-0 md:pl-5 w-full md:w-auto">
-                  {docs.length > 0 ? (
-                    docs.map((docu, i) => (
-                      <a key={i} href={docu.url} target="_blank" rel="noopener noreferrer" title={docu.nombre} className="flex items-center justify-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-300 hover:text-blue-600 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 px-4 py-2.5 rounded-xl transition-colors w-full md:w-auto max-w-[220px]">
-                        <File size={16} className="shrink-0" /> <span className="truncate">{docs.length > 1 ? `Documento ${i + 1}` : "Ver Documento"}</span>
-                      </a>
-                    ))
-                  ) : !faltaRecibido && (
-                    <span className="text-xs font-medium text-slate-400 italic bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800 text-center">
-                      Sin anexo
-                    </span>
-                  )}
-                  {faltaRecibido && t.reclamoMarcacion ? (
-                    <>
-                      <button
-                        onClick={() => abrirAdjuntar(t)}
-                        className="flex items-center justify-center gap-2 text-xs font-bold text-amber-800 dark:text-amber-300 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70 px-4 py-2.5 rounded-xl transition-colors w-full md:w-auto"
-                      >
-                        <Paperclip size={14} /> Anexar foto de recibido
-                      </button>
-                      <Link
-                        href={rutaHojaInconsistencia(t.reclamoMarcacion.periodo, t.reclamoMarcacion.dias.map(d => d.fecha))}
-                        className="flex items-center justify-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2.5 rounded-xl transition-colors w-full md:w-auto"
-                      >
-                        <Printer size={14} /> Ver hoja
-                      </Link>
-                    </>
-                  ) : t.estado === "aprobado" ? (
-                    // Un trámite aprobado ya no se reabre: solo se gestiona el
-                    // respaldo físico escaneado (agregar o quitar, antes o después
-                    // del permiso).
-                    <button
-                      onClick={() => abrirAdjuntar(t)}
-                      className="flex items-center justify-center gap-2 text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 px-4 py-2.5 rounded-xl transition-colors w-full md:w-auto"
-                    >
-                      <Paperclip size={14} /> {docs.length > 0 ? "Gestionar documentos" : "Agregar documentos"}
-                    </button>
-                  ) : t.estado !== "anulado" && (
-                    <button
-                      onClick={() => abrirEditar(t)}
-                      className="flex items-center justify-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 px-4 py-2.5 rounded-xl transition-colors w-full md:w-auto"
-                    >
-                      <Pencil size={14} /> Editar
-                    </button>
-                  )}
-                  {admiteControlLicencia(t) && t.id && (
-                    <Link
-                      href={rutaControlLicencia([t.id])}
-                      className="flex items-center justify-center gap-2 text-xs font-bold text-blue-700 dark:text-blue-300 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/30 dark:hover:bg-blue-900/50 px-4 py-2.5 rounded-xl transition-colors w-full md:w-auto"
-                    >
-                      <Printer size={14} /> Formato de licencia
-                    </Link>
-                  )}
-                  {esperaAprobacionParaLicencia(t) && (
-                    // Sin aprobar no hay formato: se avisa para que no lo busquen.
-                    <p className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400 md:max-w-[220px] md:justify-end md:text-right">
-                      <Lock size={12} className="shrink-0" aria-hidden="true" /> El formato de licencia se habilita al aprobarse
-                    </p>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      {ficha && (
+        <FichaMiTramite tramite={ficha} onClose={() => setFichaId(null)} onAnexar={abrirAdjuntar} onEditar={abrirEditar} />
       )}
 
       {/* ── Wizard Nuevo/Editar Trámite ── */}
@@ -1136,7 +1002,7 @@ function MisTramitesVista() {
 
       {/* ── Modal: documentos de un trámite aprobado o foto del recibido de RRHH ── */}
       {adjuntarA && (() => {
-        const quitados = docsDe(adjuntarA).filter(d => !docsAdjuntar.some(a => a.url === d.url));
+        const quitados = docsDeTramite(adjuntarA).filter(d => !docsAdjuntar.some(a => a.url === d.url));
         const total = docsAdjuntar.length + filesAdjuntar.length;
         const hayCambios = filesAdjuntar.length > 0 || quitados.length > 0;
         const paraRecibido = faltaRecibidoRrhh(adjuntarA);
