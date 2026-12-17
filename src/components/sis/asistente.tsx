@@ -1,0 +1,74 @@
+"use client";
+
+import { useId } from "react";
+import { Pencil } from "lucide-react";
+import { DateField } from "@/components/ui/DateField";
+import { Chip, botonTexto, preguntaCls } from "./ui";
+
+// Piezas de los asistentes de registro (reportar una baja del SIS, reportar una
+// unificación de expedientes): título y contexto de cada paso, la pregunta de
+// fecha y los bloques del resumen.
+
+/** "2026-12-03" → "jueves 3 de diciembre de 2026": leída así se nota un día equivocado. */
+export function fechaLarga(iso: string): string {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString("es-SV", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+export function Titulo({ children }: { children: React.ReactNode }) {
+  return <h2 className="font-heading text-xl font-bold text-slate-900 md:text-2xl dark:text-slate-100">{children}</h2>;
+}
+
+/** Una fecha del paso: atajos de un toque y el calendario para cualquier otro día. */
+export function PreguntaFecha({ etiqueta, valor, onChange, atajos, minimo, maximo }: {
+  etiqueta: string;
+  valor: string;
+  onChange: (fecha: string) => void;
+  atajos: { texto: string; fecha: string }[];
+  /** Límites YYYY-MM-DD del calendario: los mismos que valida el servidor. */
+  minimo: string;
+  maximo: string;
+}) {
+  const id = useId();
+  return (
+    <div>
+      <p id={id} className={preguntaCls}>{etiqueta}</p>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby={id}>
+        {atajos.map((a) => (
+          <Chip key={a.texto} activo={valor === a.fecha} onClick={() => onChange(a.fecha)}>{a.texto}</Chip>
+        ))}
+        <div className="w-52">
+          <DateField
+            value={valor}
+            onChange={onChange}
+            ariaLabel={etiqueta}
+            placeholder="Otra fecha"
+            fromYear={Number(minimo.slice(0, 4))}
+            toYear={Number(maximo.slice(0, 4))}
+            minDate={new Date(`${minimo}T00:00:00`)}
+            maxDate={new Date(`${maximo}T00:00:00`)}
+          />
+        </div>
+      </div>
+      {/* Leída con su día de la semana se nota una fecha equivocada. */}
+      {valor && <p className="mt-2 text-sm text-slate-600 first-letter:uppercase dark:text-slate-300">{fechaLarga(valor)}</p>}
+    </div>
+  );
+}
+
+/** De quién se está hablando, bajo la pregunta de los pasos que siguen al nombre. */
+export function Contexto({ children }: { children: React.ReactNode }) {
+  return <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{children}</p>;
+}
+
+/** Bloque del resumen, con la salida para corregirlo en su paso. */
+export function Parte({ titulo, onEditar, children }: { titulo: string; onEditar: () => void; children: React.ReactNode }) {
+  return (
+    <div className="px-4 py-3">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-800 dark:text-blue-300">{titulo}</p>
+        <button type="button" onClick={onEditar} className={botonTexto}><Pencil size={12} aria-hidden="true" />Cambiar</button>
+      </div>
+      {children}
+    </div>
+  );
+}

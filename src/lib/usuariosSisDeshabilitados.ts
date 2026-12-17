@@ -79,7 +79,7 @@ export function fechaMaximaBajaRrhh(hoy: string): string {
   return d.toISOString().slice(0, 10);
 }
 
-function esFechaReal(iso: string): boolean {
+export function esFechaReal(iso: string): boolean {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return false;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));

@@ -28,6 +28,7 @@ const SIN_PENDIENTES: Pendientes = {
   solicitudesLesion: 0,
   reposiciones: 0,
   solicitudesSis: 0,
+  certificacionesRnpn: 0,
   reposicionesSis: 0,
   cuidadosCriticosEliminacion: 0,
   simmowReportes: 0,

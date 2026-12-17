@@ -285,7 +285,7 @@ assert.deepEqual(v.contarPorEstado([reposicion], v.ESTADOS_REPOSICION_SIS), { to
 // ── Menú ──
 const registro = transpilar("../src/lib/navRegistro.ts");
 const nadie = new Proxy({}, { get: () => () => false });
-const nav = transpilar("../src/lib/navEsdomed.ts", (r) => (r === "@/lib/navRegistro" ? registro : r === "@/lib/accesoSis" ? acceso : r === "lucide-react" ? {} : nadie));
+const nav = transpilar("../src/lib/navEsdomed.ts", (r) => (r === "@/lib/navRegistro" ? registro : r === "@/lib/accesoSis" ? acceso : ["@/lib/accesoUnificaciones", "@/lib/accesoCertificacionesRnpn"].includes(r) ? transpilar(`${r.replace("@", "../src")}.ts`) : r === "lucide-react" ? {} : nadie));
 const pendientes = { solicitudesSis: 4 };
 const menu = (role) => nav.navItemsEsdomed({ uid: "u", role }, pendientes);
 

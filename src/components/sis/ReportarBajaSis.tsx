@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, CircleCheckBig, Loader2, Pencil, UserMinus } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleCheckBig, Loader2, UserMinus } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
-import { DateField } from "@/components/ui/DateField";
 import { RUTA_BAJAS_SIS, gestionaSis } from "@/lib/accesoSis";
 import { hoyElSalvador } from "@/lib/sisFormato";
 import {
@@ -13,8 +12,9 @@ import {
   validarBaja, validarFechaBaja, validarFechaBajaRrhh, validarNombreBaja, validarTipoBaja, type BajaSis, type DatosBajaSis,
 } from "@/lib/usuariosSisDeshabilitados";
 import { ErrorSis, mensajeError, useSis } from "./api";
+import { Contexto, Parte, PreguntaFecha, Titulo, fechaLarga } from "./asistente";
 import {
-  Aviso, Chip, Dialogo, Hero, Pasos, botonHeroSuave, botonPrimario, botonSecundario, botonTexto, entrada, inputCls, preguntaCls,
+  Aviso, Dialogo, Hero, Pasos, botonHeroSuave, botonPrimario, botonSecundario, entrada, inputCls, preguntaCls,
 } from "./ui";
 
 // Asistente para reportar que a un empleado se le dio de baja el usuario del
@@ -24,11 +24,6 @@ import {
 
 const RUTA = "/api/usuarios-sis-deshabilitados";
 const PASOS = ["Empleado", "Tipo de usuario", "Fechas de baja", "Confirmar"];
-
-/** "2026-12-03" → "jueves 3 de diciembre de 2026": leída así se nota un día equivocado. */
-function fechaLarga(iso: string): string {
-  return new Date(`${iso}T12:00:00`).toLocaleDateString("es-SV", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-}
 
 export function ReportarBajaSis() {
   const { profile, loading } = useAuth();
@@ -357,65 +352,6 @@ export function ReportarBajaSis() {
           </div>
         </Dialogo>
       )}
-    </div>
-  );
-}
-
-function Titulo({ children }: { children: React.ReactNode }) {
-  return <h2 className="font-heading text-xl font-bold text-slate-900 md:text-2xl dark:text-slate-100">{children}</h2>;
-}
-
-/** Una fecha del paso: atajos de un toque y el calendario para cualquier otro día. */
-function PreguntaFecha({ etiqueta, valor, onChange, atajos, minimo, maximo }: {
-  etiqueta: string;
-  valor: string;
-  onChange: (fecha: string) => void;
-  atajos: { texto: string; fecha: string }[];
-  /** Límites YYYY-MM-DD del calendario: los mismos que valida el servidor. */
-  minimo: string;
-  maximo: string;
-}) {
-  const id = useId();
-  return (
-    <div>
-      <p id={id} className={preguntaCls}>{etiqueta}</p>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-labelledby={id}>
-        {atajos.map((a) => (
-          <Chip key={a.texto} activo={valor === a.fecha} onClick={() => onChange(a.fecha)}>{a.texto}</Chip>
-        ))}
-        <div className="w-52">
-          <DateField
-            value={valor}
-            onChange={onChange}
-            ariaLabel={etiqueta}
-            placeholder="Otra fecha"
-            fromYear={Number(minimo.slice(0, 4))}
-            toYear={Number(maximo.slice(0, 4))}
-            minDate={new Date(`${minimo}T00:00:00`)}
-            maxDate={new Date(`${maximo}T00:00:00`)}
-          />
-        </div>
-      </div>
-      {/* Leída con su día de la semana se nota una fecha equivocada. */}
-      {valor && <p className="mt-2 text-sm text-slate-600 first-letter:uppercase dark:text-slate-300">{fechaLarga(valor)}</p>}
-    </div>
-  );
-}
-
-/** De quién se está hablando, bajo la pregunta de los pasos que siguen al nombre. */
-function Contexto({ children }: { children: React.ReactNode }) {
-  return <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{children}</p>;
-}
-
-/** Bloque del resumen, con la salida para corregirlo en su paso. */
-function Parte({ titulo, onEditar, children }: { titulo: string; onEditar: () => void; children: React.ReactNode }) {
-  return (
-    <div className="px-4 py-3">
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-800 dark:text-blue-300">{titulo}</p>
-        <button type="button" onClick={onEditar} className={botonTexto}><Pencil size={12} aria-hidden="true" />Cambiar</button>
-      </div>
-      {children}
     </div>
   );
 }

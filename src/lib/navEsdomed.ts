@@ -1,8 +1,8 @@
 import {
   Activity, Ambulance, ArrowRightLeft, Bandage, BarChart3, BedDouble, Briefcase, Building2, CalendarCheck2, CalendarClock,
   CalendarRange, ChartPie, ClipboardCheck, ClipboardList, ClipboardPen, Contact,
-  DoorOpen, FileClock, FileCode2, FileInput, FileSearch, FileText, FingerprintPattern, FolderOpen, HandHeart, HeartPulse,
-  History, LayoutDashboard, LayoutGrid, ListChecks, LogIn, NotebookPen, Phone, PhoneCall, Printer, Radar,
+  DoorOpen, FileBadge, FileClock, FileCode2, FileInput, FileSearch, FileText, FingerprintPattern, FolderOpen, HandHeart, HeartPulse,
+  History, LayoutDashboard, LayoutGrid, ListChecks, LogIn, Merge, NotebookPen, Phone, PhoneCall, Printer, Radar,
   SearchCheck, Send, Settings, ShieldAlert, ShieldCheck, Siren, Stethoscope, Syringe, Table2, TrendingUp,
   UserCheck, UserCog, UserPlus, Users, UserSearch, UsersRound, UserX,
 } from "lucide-react";
@@ -16,6 +16,8 @@ import { esPersonalPlan } from "@/lib/esdomed/plan";
 import { entraConsultaExterna } from "@/lib/accesoConsultaExterna";
 import { gestionaHorarios } from "@/lib/accesoHorarios";
 import { RUTA_BAJAS_SIS, RUTA_SOLICITUDES_SIS, gestionaSis } from "@/lib/accesoSis";
+import { RUTA_CERTIFICACIONES } from "@/lib/accesoCertificacionesRnpn";
+import { RUTA_UNIFICACIONES } from "@/lib/accesoUnificaciones";
 
 type Perfil = UserProfile | null | undefined;
 
@@ -57,6 +59,8 @@ const MENU_ESDOMED: SeccionNav[] = [
       { href: "/dashboard/control-ingresos", label: "Control de ingresos", icon: FileInput },
       { href: "/dashboard/pacientes", label: "Pacientes", icon: BedDouble },
       { href: "/dashboard/hospital-dia", label: "Hospital Día", icon: Syringe },
+      // Dos expedientes de un mismo paciente que se unificaron en el SIS: reporte y listado.
+      { href: RUTA_UNIFICACIONES, label: "Unificación de expedientes", icon: Merge },
       // Subsistema con menú propio (turnero de llamados); en construcción, solo admin, asistente_esdomed y USUARIOS_ESDOMED_CE.
       { href: "/consulta-externa", label: "Consulta Externa", icon: CalendarCheck2, visibleSi: entraConsultaExterna },
       { href: "/dashboard/busqueda-telefono", label: "Búsqueda de teléfono", icon: Phone, visibleSi: esAdmin },
@@ -69,6 +73,8 @@ const MENU_ESDOMED: SeccionNav[] = [
       { href: "/dashboard/traslados", label: "Traslados", icon: ArrowRightLeft, globo: "traslados" },
       { href: "/dashboard/traslados-externos", label: "Traslado a otro hospital", icon: Building2, globo: "trasladosExternos" },
       { href: "/dashboard/fallecidos", label: "Fallecidos", icon: HeartPulse, tone: "rose", globo: "fallecidos" },
+      // Las entrega Trabajo Social y ESDOMED las archiva. No son solo de fallecidos.
+      { href: RUTA_CERTIFICACIONES, label: "Certificaciones RNPN", icon: FileBadge, globo: "certificacionesRnpn", visibleSi: esdomedOAdmin },
       { href: "/dashboard/altas-vivos", label: "Verificación de Altas", icon: LogIn, globo: "altas", visibleSi: esdomedOAdmin },
       // Consulta de solo lectura: sin globo (ESDOMED no recibe los casos, los recibe el comité).
       { href: "/dashboard/conapina-fgr", label: "Avisos CONAPINA / FGR", icon: ShieldAlert, visibleSi: esdomedOAdmin },

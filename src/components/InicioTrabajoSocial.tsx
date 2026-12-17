@@ -1,7 +1,8 @@
 "use client";
 
-import { ClipboardCheck, Clock, HandHeart, HeartPulse, ListChecks, LogIn, NotebookPen, ShieldAlert, UserCheck } from "lucide-react";
+import { ClipboardCheck, Clock, FileBadge, HandHeart, HeartPulse, ListChecks, LogIn, NotebookPen, ShieldAlert, UserCheck } from "lucide-react";
 import { InicioArea } from "@/components/InicioArea";
+import { RUTA_CERTIFICACIONES } from "@/lib/accesoCertificacionesRnpn";
 
 // Inicio de Trabajo Social. Vive en /dashboard (donde están sus vistas): la
 // página de /dashboard se lo muestra a TS en lugar del panel de ESDOMED.
@@ -20,6 +21,7 @@ export function InicioTrabajoSocial() {
         { href: "/dashboard/gestiones/asignaciones", label: "Asignaciones", icon: UserCheck },
         { href: "/dashboard/gestiones/seguimiento", label: "Seguimiento", icon: ListChecks },
         { href: "/dashboard/gestiones", label: "Registro de gestiones", icon: NotebookPen },
+        { href: RUTA_CERTIFICACIONES, label: "Certificaciones RNPN", icon: FileBadge },
         { href: "/dashboard/notificacion-altas", label: "Notificación de Prealta", icon: ClipboardCheck },
       ]}
     />

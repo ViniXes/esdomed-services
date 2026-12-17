@@ -16,15 +16,20 @@ import { mapearFilaReporte } from "@/lib/pacientes/importMapper";
 import { mismoServicio, mismaCama } from "@/lib/servicios";
 import { construirDatosPersonales, construirDocIngreso, limpiarResponsable } from "@/lib/pacientes/persona";
 import {
-  cargarHistorialEgresos, evaluarRetencion, mismoEgreso, VENTANA_REINGRESO_HORAS, type Retencion,
+  cargarHistorialEgresos, evaluarRetencion, historialDePersona, mismoEgreso, VENTANA_REINGRESO_HORAS, type Retencion,
 } from "@/lib/pacientes/egresoReciente";
 import { ESTADO_LABEL, formatDuracion, formatFechaHora } from "@/lib/pacientes/helpers";
+import { useSis } from "@/components/sis/api";
+import { expedientesRelacionados, normalizarExpediente, type ParUnificado } from "@/lib/unificacionesExpediente";
 import type { PacienteFormValue } from "@/components/pacientes/PacienteForm";
 import type { DiagnosticoCIE, EstadoPaciente, ResponsablePaciente } from "@/types";
 
 type Paso = "subir" | "previsualizar" | "hecho";
 
-interface Nuevo { expediente: string; nombre: string; servicio: string; cama?: string; form: PacienteFormValue; }
+// `otrosExpedientes`: los que se le unificaron en el SIS (su historial cuenta igual).
+interface Nuevo { expediente: string; otrosExpedientes: string[]; nombre: string; servicio: string; cama?: string; form: PacienteFormValue; }
+// Viene con un expediente unificado y ya está activo con el otro: se actualiza ese ingreso.
+interface Unificado { id: string; expediente: string; expedienteActivo: string; nombre: string; }
 // Candidato a nuevo cuyo expediente ya egresó (alta < 24 h, mismo ingreso o defunción).
 interface Retenido extends Nuevo { retencion: Retencion; fechaIngresoReporte: Date | null; }
 interface Omitido { expediente: string; nombre: string; motivo: string; }
@@ -52,6 +57,7 @@ interface Diff {
   actualizar: Actualizar[];
   sinCambios: SinCambios[];
   noReconocidos: NoReconocido[];
+  unificados: Unificado[];
   ausentes: Ausente[];
   invalidos: Invalido[];
   advertenciasCama: AdvCama[];
@@ -70,6 +76,7 @@ const fechaIngresoDe = (f: PacienteFormValue): Date | null => {
 export default function ImportarReportePage() {
   const { profile, user } = useAuth();
   const { servicios, getCamas } = useServicios();
+  const { llamar } = useSis();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [paso, setPaso] = useState<Paso>("subir");
@@ -81,6 +88,7 @@ export default function ImportarReportePage() {
   const [guardando, setGuardando] = useState(false);
   const [resultado, setResultado] = useState<{ creados: number; reingresos: number; actualizados: number; omitidos: Omitido[] } | null>(null);
   const [errorSincronizacion, setErrorSincronizacion] = useState(false);
+  const [errorUnificaciones, setErrorUnificaciones] = useState(false);
   const [registrandoHora, setRegistrandoHora] = useState(false);
   // Expedientes retenidos que ESDOMED confirmó como reingreso real.
   const [reingresosConfirmados, setReingresosConfirmados] = useState<Set<string>>(new Set());
@@ -169,17 +177,41 @@ export default function ImportarReportePage() {
 
       const d: Diff = {
         nuevos: [], retenidos: [], actualizar: [], sinCambios: [], noReconocidos: [],
-        ausentes: [], invalidos: [], advertenciasCama: [], totalFilas: rows.length,
+        unificados: [], ausentes: [], invalidos: [], advertenciasCama: [], totalFilas: rows.length,
       };
-      const expedientesEnReporte = new Set<string>();
+      const filas = rows.map((row) => mapearFilaReporte(row, servicios, getCamas));
+      const expedientesEnReporte = new Set(filas.filter((m) => m.valido).map((m) => m.expediente));
 
-      rows.forEach((row, i) => {
-        const m = mapearFilaReporte(row, servicios, getCamas);
+      // Expedientes unificados en el SIS: el reporte puede traer a un paciente con
+      // el que quedó mientras aquí sigue activo con el descartado (o al revés, si
+      // el reporte es anterior a la unificación). Solo se pregunta por los que no
+      // están activos. Si falla se avisa y se sigue: la importación no depende de esto.
+      let unificaciones: ParUnificado[] = [];
+      let falloUnificaciones = false;
+      const porRevisar = [...expedientesEnReporte].filter((exp) => !activos.has(exp));
+      if (porRevisar.length > 0) {
+        try {
+          unificaciones = (await llamar<{ unificaciones: ParUnificado[] }>(
+            "/api/unificaciones-expediente/consulta", "POST", { expedientes: porRevisar },
+          )).unificaciones;
+        } catch {
+          falloUnificaciones = true;
+        }
+      }
+      setErrorUnificaciones(falloUnificaciones);
+      /** Los otros expedientes del paciente que el reporte no trae en su propia fila. */
+      const otrosDe = (exp: string) =>
+        expedientesRelacionados(normalizarExpediente(exp), unificaciones).filter((e) => !expedientesEnReporte.has(e));
+
+      filas.forEach((m, i) => {
         if (!m.valido) {
           d.invalidos.push({ fila: i + 2, motivo: m.motivoInvalido ?? "fila inválida" });
           return;
         }
-        expedientesEnReporte.add(m.expediente);
+        // Activo con el otro expediente: es el mismo ingreso. Se trata como a
+        // cualquier activo (cama, servicio, datos) y conserva su número.
+        const otrosExpedientes = activos.has(m.expediente) ? [] : otrosDe(m.expediente);
+        const expedienteActivo = otrosExpedientes.find((e) => activos.has(e)) ?? m.expediente;
         if (m.advertenciaCama) d.advertenciasCama.push({ expediente: m.expediente, advertencia: m.advertenciaCama });
 
         if (!m.servicioReconocido) {
@@ -187,9 +219,13 @@ export default function ImportarReportePage() {
           return;
         }
 
-        const existente = activos.get(m.expediente);
+        const existente = activos.get(expedienteActivo);
         const servicioNuevo = (m.form.servicioActual ?? "").trim();
         const camaNueva = (m.form.camaActual ?? "").trim();
+
+        if (existente && expedienteActivo !== m.expediente) {
+          d.unificados.push({ id: existente.id, expediente: m.expediente, expedienteActivo, nombre: nombreDe(m.form) });
+        }
 
         if (existente) {
           // Comparar por CLAVE canónica: "Unidad de cuidados intensivos …" y
@@ -250,7 +286,7 @@ export default function ImportarReportePage() {
 
           if (cambioServicio || cambioCama || normalizaUbicacion || cambioDx || cambiosPersonales.length > 0) {
             d.actualizar.push({
-              id: existente.id, expediente: m.expediente, nombre: nombreDe(m.form),
+              id: existente.id, expediente: expedienteActivo, nombre: nombreDe(m.form),
               servicioAnterior: existente.servicioActual, camaAnterior: existente.camaActual,
               servicioNuevo, camaNuevo: camaNueva,
               cambioUbicacion: cambioServicio || cambioCama,
@@ -260,16 +296,19 @@ export default function ImportarReportePage() {
               datosPersonales: Object.keys(dp).length ? dp : undefined,
             });
           } else {
-            d.sinCambios.push({ expediente: m.expediente, nombre: nombreDe(m.form) });
+            d.sinCambios.push({ expediente: expedienteActivo, nombre: nombreDe(m.form) });
           }
         } else {
-          d.nuevos.push({ expediente: m.expediente, nombre: nombreDe(m.form), servicio: servicioNuevo, cama: camaNueva || undefined, form: m.form });
+          d.nuevos.push({ expediente: m.expediente, otrosExpedientes, nombre: nombreDe(m.form), servicio: servicioNuevo, cama: camaNueva || undefined, form: m.form });
         }
       });
 
       // Activos del sistema que no vinieron en el reporte
+      const activosConOtroExpediente = new Set(
+        filas.filter((m) => m.valido && !activos.has(m.expediente)).flatMap((m) => otrosDe(m.expediente)),
+      );
       activos.forEach((v, exp) => {
-        if (!expedientesEnReporte.has(exp)) {
+        if (!expedientesEnReporte.has(exp) && !activosConOtroExpediente.has(exp)) {
           d.ausentes.push({ id: v.id, expediente: exp, nombre: v.nombre, servicioActual: v.servicioActual });
         }
       });
@@ -279,12 +318,13 @@ export default function ImportarReportePage() {
       // o alta aún no digitada en el SIS). Esos se retienen: no se importan salvo
       // reingreso confirmado. Ver lib/pacientes/egresoReciente.
       if (d.nuevos.length > 0) {
-        const historial = await cargarHistorialEgresos(d.nuevos.map((n) => n.expediente));
+        const historial = await cargarHistorialEgresos(d.nuevos.flatMap((n) => [n.expediente, ...n.otrosExpedientes]));
         const ahora = new Date();
         const libres: Nuevo[] = [];
         for (const n of d.nuevos) {
           const fechaIngresoReporte = fechaIngresoDe(n.form);
-          const retencion = evaluarRetencion(fechaIngresoReporte, historial.get(n.expediente)?.ultimoEgreso, ahora);
+          const { ultimoEgreso } = historialDePersona(historial, [n.expediente, ...n.otrosExpedientes]);
+          const retencion = evaluarRetencion(fechaIngresoReporte, ultimoEgreso, ahora);
           if (retencion) d.retenidos.push({ ...n, retencion, fechaIngresoReporte });
           else libres.push(n);
         }
@@ -329,19 +369,19 @@ export default function ImportarReportePage() {
       // Revalidar justo antes de escribir: mientras se revisaba la vista previa,
       // otra importación pudo crear el ingreso, o un compañero pudo procesar el
       // alta o la defunción. Sin esto, dos importaciones seguidas duplicaban activos.
-      const historial = await cargarHistorialEgresos(aCrear.map((x) => x.n.expediente));
+      const historial = await cargarHistorialEgresos(aCrear.flatMap((x) => [x.n.expediente, ...x.n.otrosExpedientes]));
       const ahoraD = ahora.toDate();
       const omitidos: Omitido[] = [];
       let creados = 0;
       let reingresos = 0;
 
       for (const { n, reingreso } of aCrear) {
-        const h = historial.get(n.expediente);
-        if (h?.hayActivo) {
+        const h = historialDePersona(historial, [n.expediente, ...n.otrosExpedientes]);
+        if (h.hayActivo) {
           omitidos.push({ expediente: n.expediente, nombre: n.nombre, motivo: "Ya tiene un ingreso activo (otra importación lo registró)." });
           continue;
         }
-        const ret = evaluarRetencion(fechaIngresoDe(n.form), h?.ultimoEgreso, ahoraD);
+        const ret = evaluarRetencion(fechaIngresoDe(n.form), h.ultimoEgreso, ahoraD);
         if (ret && (!ret.confirmable || !reingreso || !mismoEgreso(ret.egreso, reingreso.egreso))) {
           omitidos.push({
             expediente: n.expediente, nombre: n.nombre,
@@ -522,6 +562,16 @@ export default function ImportarReportePage() {
             <ResumenCard icon={HelpCircle}   color="rose"    label="No reconocidos" n={diff.noReconocidos.length} />
           </div>
 
+          {errorUnificaciones && (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
+              <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
+              <span>
+                No se pudo revisar si hay expedientes unificados. Compara los nuevos con los activos ausentes antes de
+                confirmar, o cancela y vuelve a subir el reporte.
+              </span>
+            </div>
+          )}
+
           {/* Retenidos: va primero porque es lo único que pide una decisión. */}
           {diff.retenidos.length > 0 && (
             <Seccion titulo="Ya egresados: no se importan salvo reingreso confirmado" vacioMsg="" items={diff.retenidos}>
@@ -538,6 +588,18 @@ export default function ImportarReportePage() {
                   confirmado={reingresosConfirmados.has(r.expediente)}
                   onToggle={() => toggleReingreso(r.expediente)}
                 />
+              ))}
+            </Seccion>
+          )}
+
+          {diff.unificados.length > 0 && (
+            <Seccion titulo="Expedientes unificados: se actualiza el ingreso que ya está activo" vacioMsg="" items={diff.unificados}>
+              <p className="pt-1 pb-2 text-xs text-slate-600 dark:text-slate-400">
+                El reporte los trae con un expediente y en ESDOMED Services están ingresados con el otro. Es el mismo
+                paciente, así que no se crea un segundo ingreso.
+              </p>
+              {diff.unificados.map((u) => (
+                <Fila key={u.expediente} exp={u.expediente} nombre={u.nombre} detalle={`Activo con el expediente ${u.expedienteActivo}`} href={`/dashboard/pacientes/${u.id}`} />
               ))}
             </Seccion>
           )}
@@ -802,6 +864,7 @@ function FilaRetenido({ r, confirmado, onToggle }: { r: Retenido; confirmado: bo
         <p>
           {fallecido ? "Defunción" : "Egreso"}: {formatFechaHora(egreso.fechaEgreso)}
           {" · "}Ingreso en el reporte: {formatFechaHora(r.fechaIngresoReporte)}
+          {egreso.expediente !== r.expediente && ` · Egresó con el expediente ${egreso.expediente}, unificado con este`}
           {href && (
             <>
               {" · "}

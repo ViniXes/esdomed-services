@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   addDoc,
   collection,
@@ -28,6 +28,10 @@ import {
 } from "lucide-react";
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
+import { useSis } from "@/components/sis/api";
+import { CertificacionesDelPaciente } from "@/components/certificacionesRnpn/CertificacionesDelPaciente";
+import { AvisoExpedienteUnificado } from "@/components/unificaciones/AvisoExpedienteUnificado";
+import { avisoDeUnificacion, type ParUnificado } from "@/lib/unificacionesExpediente";
 import type { CriterioConsultaPaciente, Paciente, Persona } from "@/types";
 import {
   calcularEdad,
@@ -106,15 +110,38 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
   const [resultados, setResultados] = useState<Candidato[]>([]);
   const [ficha, setFicha] = useState<FichaCargada | null>(null);
   const [cargandoFicha, setCargandoFicha] = useState(false);
+  // Expedientes unificados en el SIS entre lo que salió en la búsqueda.
+  const { llamar } = useSis();
+  const [unificaciones, setUnificaciones] = useState<ParUnificado[]>([]);
+  const busqueda = useRef(0);
 
-  const buscar = async (e?: React.FormEvent) => {
+  // Es una ayuda: va aparte y, si falla, la búsqueda sigue igual.
+  const revisarUnificaciones = async (expedientes: string[], deBusqueda: number) => {
+    if (expedientes.length === 0) return;
+    try {
+      const r = await llamar<{ unificaciones: ParUnificado[] }>("/api/unificaciones-expediente/consulta", "POST", { expedientes });
+      if (busqueda.current === deBusqueda) setUnificaciones(r.unificaciones);
+    } catch (err) {
+      console.warn("No se pudo revisar si el expediente está unificado", err);
+    }
+  };
+
+  /** Busca lo escrito; con `directo`, ese expediente (al ir del descartado al que quedó). */
+  const buscar = async (e?: React.FormEvent, directo?: string) => {
     e?.preventDefault();
+    const deBusqueda = ++busqueda.current;
     setError("");
     setBuscado(false);
     setResultados([]);
     setFicha(null);
+    setUnificaciones([]);
 
-    const q = termino.trim();
+    const criterio: CriterioConsultaPaciente = directo ? "expediente" : modo;
+    const q = directo ?? termino.trim();
+    if (directo) {
+      setModo("expediente");
+      setTermino(directo);
+    }
     if (!q) {
       setError("Escribe un valor para buscar.");
       return;
@@ -124,7 +151,8 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
     try {
       let encontrados: Candidato[] = [];
 
-      if (modo === "expediente") {
+      if (criterio === "expediente") {
+        void revisarUnificaciones(candidatosExpediente(q), deBusqueda);
         const candidatos = candidatosExpediente(q);
         // 1) Personas canónicas por expediente.
         const personasSnaps = await Promise.all(
@@ -140,7 +168,7 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
           );
           encontrados = dedupExpediente(snap.docs.map((d) => aCandidato(d.data() as Paciente)));
         }
-      } else if (modo === "dui") {
+      } else if (criterio === "dui") {
         const candidatos = candidatosDui(q);
         const snap = await getDocs(
           query(collection(db, "personas"), where("dui", "in", candidatos), limit(10)),
@@ -152,6 +180,7 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
           );
           encontrados = dedupExpediente(snapP.docs.map((d) => aCandidato(d.data() as Paciente)));
         }
+        void revisarUnificaciones(encontrados.map((c) => c.expediente), deBusqueda);
       }
 
       encontrados.sort((a, b) =>
@@ -162,7 +191,7 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
 
       // Si hay exactamente uno, abrir su ficha directamente.
       if (encontrados.length === 1) {
-        await abrirFicha(encontrados[0]);
+        await abrirFicha(encontrados[0], criterio, q);
       }
     } catch (err) {
       console.error(err);
@@ -172,7 +201,7 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
     }
   };
 
-  const abrirFicha = async (candidato: Candidato) => {
+  const abrirFicha = async (candidato: Candidato, criterio: CriterioConsultaPaciente = modo, buscadoCon: string = termino.trim()) => {
     if (!user || !profile) {
       setError("No se pudo validar tu usuario para esta consulta.");
       return;
@@ -207,8 +236,8 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
         usuarioUid: user.uid,
         usuarioNombre: profile.nombre,
         usuarioRole: profile.role,
-        criterio: modo,
-        termino: termino.trim(),
+        criterio,
+        termino: buscadoCon,
         expedienteConsultado: exp,
         pacienteNombre: nombreCompleto(datos),
         tieneIngresoActivo: Boolean(activo),
@@ -229,6 +258,9 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
   };
 
   const header = HEADER_ACCENT[accent];
+  const expedientesPorAvisar = ficha
+    ? [ficha.datos.expediente]
+    : resultados.length === 0 && modo === "expediente" ? candidatosExpediente(termino) : [];
 
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-5">
@@ -295,6 +327,16 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
         </div>
       )}
 
+      {/* Expediente unificado: también sin ficha, cuando solo se conoce por la unificación. */}
+      {buscado && !cargandoFicha && expedientesPorAvisar.map((exp) => (
+        <AvisoExpedienteUnificado key={exp} expediente={exp} unificaciones={unificaciones} onAbrir={(e) => void buscar(undefined, e)} />
+      ))}
+
+      {/* También sin ficha: Trabajo Social pudo registrar a alguien que services no conoce. El último es el normalizado. */}
+      {buscado && !cargandoFicha && expedientesPorAvisar.length > 0 && (
+        <CertificacionesDelPaciente expediente={expedientesPorAvisar[expedientesPorAvisar.length - 1]} />
+      )}
+
       {/* Sin resultados */}
       {buscado && !ficha && resultados.length === 0 && !cargandoFicha && (
         <div className="bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-900 rounded-2xl px-4 py-4 text-sm text-amber-700 dark:text-amber-400">
@@ -308,7 +350,9 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
           <div className="px-4 py-2.5 text-xs font-semibold text-slate-500 bg-slate-50 dark:bg-slate-800/50">
             {resultados.length} coincidencias — selecciona un paciente
           </div>
-          {resultados.map((c) => (
+          {resultados.map((c) => {
+            const aviso = avisoDeUnificacion(c.expediente, unificaciones);
+            return (
             <button
               key={c.expediente}
               onClick={() => abrirFicha(c)}
@@ -319,10 +363,14 @@ export function FichaPacienteBuscador({ accent = "blue" }: Props) {
                   {nombreCompleto(c)}
                 </span>
                 <span className="block text-xs text-slate-500 font-mono">Exp. {c.expediente}{c.dui ? ` · DUI ${c.dui}` : ""}</span>
+                {aviso?.tipo === "descartado" && (
+                  <span className="block text-xs font-medium text-amber-700 dark:text-amber-400">Se unificó con {aviso.vigente}</span>
+                )}
               </span>
               <ArrowLeft size={14} className="rotate-180 text-slate-400 flex-shrink-0" />
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
 

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FieldPath } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import { veFechaGenericaCE } from "@/lib/accesoConsultaExterna";
 import { hoySV } from "@/lib/consultaExterna/actualizaciones";
@@ -7,6 +6,8 @@ import {
   COLECCION_FECHA_GENERICA, DOC_FECHA_GENERICA, armarListaFG, normalizarExpedienteFG, validarUnificacion,
   type CitaSinDui, type EntradaReporteFG, type MarcaFG,
 } from "@/lib/consultaExterna/fechaGenerica";
+import type { QuienLlama } from "@/lib/quienLlama";
+import { UnificacionEnConflicto, guardarMarcaFechaGenerica } from "@/lib/unificacionesExpedienteServidor";
 import type { UserProfile } from "@/types";
 
 // PROVISIONAL. Pacientes sin DUI en el SIS (la mayoría con fecha de nacimiento
@@ -17,7 +18,8 @@ import type { UserProfile } from "@/types";
 //   con DUI en el Catálogo de tarjetas salen como "con_dui".
 // - POST { expediente, estado: "corregido" | "unificado" | "pendiente", unificadoCon? }
 //   → marca lo hecho en el SIS. No cuenta como actualización para la
-//   productividad (decisión del usuario).
+//   productividad (decisión del usuario). "unificado" queda además en el listado
+//   de Unificación de expedientes (ver `guardarMarcaFechaGenerica`).
 //
 // Sin reglas: el navegador no lee ni escribe la colección. El reporte del SIS se
 // carga con scripts/cargar-fecha-generica.mjs.
@@ -26,7 +28,7 @@ const SIN_CACHE = { "Cache-Control": "private, no-store" };
 const COL_CITAS = "consulta_externa_citas";
 const COL_TARJETAS = "consulta_externa_tarjetas";
 
-async function autenticar(req: NextRequest): Promise<{ uid: string; nombre: string } | NextResponse> {
+async function autenticar(req: NextRequest): Promise<QuienLlama | NextResponse> {
   const token = req.headers.get("Authorization")?.replace("Bearer ", "");
   if (!token) return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   let uid: string;
@@ -39,7 +41,7 @@ async function autenticar(req: NextRequest): Promise<{ uid: string; nombre: stri
   if (!perfil || perfil.activo === false || !veFechaGenericaCE(perfil)) {
     return NextResponse.json({ error: "No autorizado" }, { status: 403 });
   }
-  return { uid, nombre: String(perfil.nombre ?? "") };
+  return { uid, nombre: String(perfil.nombre ?? ""), rol: perfil.role };
 }
 
 const refLista = () => adminDb.collection(COLECCION_FECHA_GENERICA).doc(DOC_FECHA_GENERICA);
@@ -111,17 +113,18 @@ export async function POST(req: NextRequest) {
     // Solo pacientes de la lista: con una cita sin DUI o en el reporte del SIS.
     const [lista, citas] = await Promise.all([
       refLista().get(),
-      adminDb.collection(COL_CITAS).where("expediente", "==", expediente).select("dui").get(),
+      adminDb.collection(COL_CITAS).where("expediente", "==", expediente).select("dui", "paciente", "fecha").get(),
     ]);
-    const enReporte = !!lista.data()?.reporte?.[expediente];
+    const enReporte = lista.data()?.reporte?.[expediente] as EntradaReporteFG | undefined;
     if (!enReporte && !citas.docs.some((d) => !d.data().dui)) {
       return NextResponse.json({ error: "Ese expediente no está en la lista." }, { status: 404 });
     }
-    // Solo se escribe la marca de este paciente: otra persona puede estar marcando otro.
-    if (lista.exists) await refLista().update(new FieldPath("marcas", expediente), marca);
-    else await refLista().set({ marcas: { [expediente]: marca } }, { merge: true });
+    // El nombre de la cita más reciente, como en la lista.
+    const ultimaCita = citas.docs.map((d) => d.data()).sort((a, b) => String(b.fecha ?? "").localeCompare(String(a.fecha ?? "")))[0];
+    await guardarMarcaFechaGenerica({ expediente, marca, paciente: String(ultimaCita?.paciente || enReporte?.paciente || "") }, quien);
     return NextResponse.json({ expediente, marca }, { headers: SIN_CACHE });
   } catch (error) {
+    if (error instanceof UnificacionEnConflicto) return NextResponse.json({ error: error.message }, { status: 409 });
     console.error("No se pudo marcar el paciente de fecha genérica", error);
     return NextResponse.json({ error: "No se pudo guardar." }, { status: 500 });
   }

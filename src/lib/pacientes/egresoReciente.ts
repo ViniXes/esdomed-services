@@ -25,6 +25,7 @@ export const VENTANA_REINGRESO_HORAS = 24;
 
 export interface EgresoPrevio {
   fuente: "ingreso" | "defuncion";
+  expediente: string;     // con cuál egresó: puede ser otro si se unificó
   pacienteId?: string;    // ingreso en /pacientes (para enlazar la ficha)
   fallecidoId?: string;   // notificaciones_fallecidos (defunción sin ingreso enlazado)
   fallecido: boolean;
@@ -96,6 +97,24 @@ export function mismoEgreso(a: EgresoPrevio, b: EgresoPrevio): boolean {
   );
 }
 
+/**
+ * Un solo historial para todos los expedientes de una persona (el suyo y los que
+ * se le unificaron en el SIS): si egresó o falleció con el anterior, cuenta igual.
+ */
+export function historialDePersona(
+  historial: Map<string, HistorialExpediente>,
+  expedientes: readonly string[],
+): HistorialExpediente {
+  const junto: HistorialExpediente = { hayActivo: false };
+  for (const exp of expedientes) {
+    const h = historial.get(exp.trim());
+    if (!h) continue;
+    if (h.hayActivo) junto.hayActivo = true;
+    if (h.ultimoEgreso) junto.ultimoEgreso = masReciente(junto.ultimoEgreso, h.ultimoEgreso);
+  }
+  return junto;
+}
+
 const LOTE_IN = 30; // límite de valores de Firestore para el operador "in"
 
 /**
@@ -126,6 +145,7 @@ export async function cargarHistorialEgresos(expedientes: string[]): Promise<Map
         if (!fechaEgreso) return;
         h.ultimoEgreso = masReciente(h.ultimoEgreso, {
           fuente: "ingreso",
+          expediente: String(data.expediente ?? "").trim(),
           pacienteId: d.id,
           fallecido: data.estado === "alta_fallecido",
           estado: String(data.estado ?? ""),
@@ -144,6 +164,7 @@ export async function cargarHistorialEgresos(expedientes: string[]): Promise<Map
         const h = de(String(data.pacienteExpediente ?? "").trim());
         h.ultimoEgreso = masReciente(h.ultimoEgreso, {
           fuente: "defuncion",
+          expediente: String(data.pacienteExpediente ?? "").trim(),
           fallecidoId: d.id,
           pacienteId: data.pacienteId ? String(data.pacienteId) : undefined,
           fallecido: true,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { ArrowRightLeft, HeartPulse, LogIn, BookCheck, FileText, FileClock, ClipboardList, Printer, Inbox, Building2, ShieldAlert, Megaphone, X, Trash2, FileCode2, UserPlus } from "lucide-react";
+import { ArrowRightLeft, HeartPulse, LogIn, BookCheck, FileText, FileClock, ClipboardList, Printer, Inbox, Building2, ShieldAlert, Megaphone, X, Trash2, FileCode2, UserPlus, FileBadge } from "lucide-react";
 import { useNotificaciones, type NotifToast } from "@/contexts/NotificacionesContext";
 
 const CONFIG: Record<
@@ -80,6 +80,11 @@ const CONFIG: Record<
   },
   simmow_reporte: {
     icon: FileCode2,
+    borderColor: "border-l-amber-500",
+    iconColor: "text-amber-400",
+  },
+  certificacion_rnpn: {
+    icon: FileBadge,
     borderColor: "border-l-amber-500",
     iconColor: "text-amber-400",
   },

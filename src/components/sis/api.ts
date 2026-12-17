@@ -87,24 +87,24 @@ export function useSis(): ApiSis {
 /**
  * Datos traídos de una API del SIS. `recargar()` los vuelve a pedir ("Actualizar"
  * o después de guardar algo); mientras llegan los nuevos se siguen viendo los
- * anteriores. Con `activa` en falso no pide nada (quien no tiene permiso).
+ * anteriores, también si cambia la ruta (un filtro). Con `activa` en falso no pide nada (quien no tiene permiso).
  */
 export function useDatosSis<T>(ruta: string, errorCarga: string, activa = true) {
   const { llamar, listo } = useSis();
   const [vuelta, setVuelta] = useState(0);
-  const [traido, setTraido] = useState<{ datos: T | null; vuelta: number; error: string } | null>(null);
+  const [traido, setTraido] = useState<{ datos: T | null; ruta: string; vuelta: number; error: string } | null>(null);
 
   useEffect(() => {
     if (!listo || !activa) return;
     let vivo = true;
     llamar<T>(ruta)
-      .then((datos) => { if (vivo) setTraido({ datos, vuelta, error: "" }); })
-      .catch((e) => { if (vivo) setTraido((antes) => ({ datos: antes?.datos ?? null, vuelta, error: mensajeError(e, errorCarga) })); });
+      .then((datos) => { if (vivo) setTraido({ datos, ruta, vuelta, error: "" }); })
+      .catch((e) => { if (vivo) setTraido((antes) => ({ datos: antes?.datos ?? null, ruta, vuelta, error: mensajeError(e, errorCarga) })); });
     return () => { vivo = false; };
   }, [llamar, listo, activa, ruta, vuelta, errorCarga]);
 
   const recargar = useCallback(() => setVuelta((v) => v + 1), []);
-  const alDia = traido?.vuelta === vuelta;
+  const alDia = traido?.vuelta === vuelta && traido.ruta === ruta;
   const datos = traido?.datos ?? null;
   return {
     datos,

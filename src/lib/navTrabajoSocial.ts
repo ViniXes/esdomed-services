@@ -1,5 +1,5 @@
 import {
-  BarChart3, CheckCheck, ClipboardCheck, Clock, Contact, DoorOpen, FileClock, FileStack, HandHeart, HeartCrack,
+  BarChart3, CheckCheck, ClipboardCheck, Clock, Contact, DoorOpen, FileBadge, FileClock, FileStack, HandHeart, HeartCrack,
   HeartPulse, Inbox, LayoutDashboard, ListChecks, LogIn, NotebookPen, Radar, Stethoscope, UserCheck,
   UserSearch, UsersRound,
 } from "lucide-react";
@@ -8,6 +8,7 @@ import type { Pendientes } from "@/contexts/NotificacionesContext";
 import type { UserProfile } from "@/types";
 import { construirMenu, type SeccionNav } from "@/lib/navRegistro";
 import { SECCION_LESIONES } from "@/lib/navComiteLesiones";
+import { RUTA_CERTIFICACIONES } from "@/lib/accesoCertificacionesRnpn";
 import { supervisaTSCE } from "@/lib/accesoConsultaExterna";
 
 // Menú de Trabajo Social por tarea, en acordeón como el portal médico. Las
@@ -26,6 +27,8 @@ const MENU_TRABAJO_SOCIAL: SeccionNav[] = [
       { href: "/dashboard/gestiones/rastreo", label: "Rastreo", icon: Radar },
       { href: "/dashboard/gestiones/seguimiento", label: "Seguimiento", icon: ListChecks },
       { href: "/dashboard/gestiones", label: "Registro de gestiones", icon: NotebookPen },
+      // Las que se le entregan a ESDOMED para archivar; el globo son las que no recibió.
+      { href: RUTA_CERTIFICACIONES, label: "Certificaciones RNPN", icon: FileBadge, globo: "certificacionesRnpn" },
       { href: "/dashboard/gestiones/productividad", label: "Productividad", icon: BarChart3 },
     ],
   },

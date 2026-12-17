@@ -1,7 +1,8 @@
-import { BarChart3, BookUser, CalendarClock, CalendarDays, CalendarPlus, CalendarX, ClipboardCheck, FileClock, FilePlus, FileUp, HandHeart, IdCard, LayoutDashboard, ListChecks, ListOrdered, Megaphone, UserPen, MessageSquareText, Tv, UserPlus, UsersRound } from "lucide-react";
+import { BarChart3, BookUser, CalendarClock, CalendarDays, CalendarPlus, CalendarX, ClipboardCheck, FileClock, FilePlus, FileUp, HandHeart, IdCard, LayoutDashboard, ListChecks, ListOrdered, Megaphone, Merge, UserPen, MessageSquareText, Tv, UserPlus, UsersRound } from "lucide-react";
 import type { NavItem } from "@/components/Sidebar";
 import type { UserProfile } from "@/types";
 import type { Pendientes } from "@/contexts/NotificacionesContext";
+import { RUTA_UNIFICACIONES_CE } from "@/lib/accesoUnificaciones";
 import { construirMenu, type EntradaNav, type SeccionNav } from "@/lib/navRegistro";
 import {
   esAgendaCE,
@@ -54,6 +55,8 @@ export const MENU_CONSULTA_EXTERNA: SeccionNav[] = [
       { href: "/consulta-externa/tarjetas", label: "Catálogo de tarjetas", icon: IdCard, visibleSi: veCatalogoTarjetas },
       // PROVISIONAL: pacientes sin DUI y con fecha de nacimiento genérica 10/10/2000. Se quita cuando no queden.
       { href: "/consulta-externa/fecha-generica", label: "Fecha genérica", icon: CalendarX, visibleSi: veFechaGenericaCE },
+      // Las digitadoras también reportan expedientes unificados; ESDOMED lo tiene en su panel (Pacientes).
+      { href: RUTA_UNIFICACIONES_CE, label: "Unificación de expedientes", icon: Merge, visibleSi: esAgendaCE },
       // agenda_ce consulta su horario en el plan de trabajo ESDOMED (solo lectura).
       { href: "/esdomed-horarios/mi-horario", label: "Mi horario", icon: CalendarClock, visibleSi: esAgendaCE },
     ],

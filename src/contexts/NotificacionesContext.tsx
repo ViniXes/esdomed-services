@@ -15,6 +15,7 @@ import {
 import { db } from "@/lib/firebase";
 import { useAuth } from "@/contexts/AuthContext";
 import { apoyaComiteLesiones } from "@/lib/accesoComiteLesiones";
+import { DOC_RESUMEN_CERTIFICACIONES, conteoCertificaciones } from "@/lib/certificacionesRnpn";
 import { getLecturaConfirmada } from "@/lib/fallecidos";
 import {
   DOC_RESUMEN_SIS,
@@ -33,7 +34,8 @@ import type { NotificacionFallecido } from "@/types";
 export type TipoNotif =
   | "fallecido" | "traslado" | "traslado_externo" | "alta" | "psicologia"
   | "incapacidad" | "anexo5" | "impresion" | "recepcion" | "conapina"
-  | "solicitud_lesion" | "reposicion" | "solicitud_usuario_sis" | "uci_eliminacion" | "simmow_reporte";
+  | "solicitud_lesion" | "reposicion" | "solicitud_usuario_sis" | "uci_eliminacion" | "simmow_reporte"
+  | "certificacion_rnpn";
 
 export interface NotifToast {
   id: string;
@@ -63,6 +65,8 @@ export interface Pendientes {
   // Solicitudes administrativas pendientes.
   cuidadosCriticosEliminacion: number;
   simmowReportes: number;
+  // Certificaciones del RNPN: para ESDOMED, por confirmar; para Trabajo Social, las no recibidas.
+  certificacionesRnpn: number;
   total: number;
 }
 
@@ -73,7 +77,7 @@ interface NotificacionesContextType {
 }
 
 const Ctx = createContext<NotificacionesContextType>({
-  pendientes: { fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, reposicionesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0, total: 0 },
+  pendientes: { fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, reposicionesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0, certificacionesRnpn: 0, total: 0 },
   toasts: [],
   dismissToast: () => {},
 });
@@ -85,7 +89,7 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
   const { profile, user } = useAuth();
 
   const [counts, setCounts] = useState<Omit<Pendientes, "total">>({
-    fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, reposicionesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0,
+    fallecidos: 0, traslados: 0, trasladosExternos: 0, altas: 0, incapacidades: 0, anexo5: 0, impresiones: 0, recepciones: 0, conapina: 0, solicitudesLesion: 0, reposiciones: 0, solicitudesSis: 0, reposicionesSis: 0, cuidadosCriticosEliminacion: 0, simmowReportes: 0, certificacionesRnpn: 0,
   });
   const [toasts, setToasts] = useState<NotifToast[]>([]);
 
@@ -408,6 +412,35 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
     return () => { activo = false; dejarDeEscuchar(); };
   }, [puedeVerSolicitudesSis, user, profile?.role, addToast, setCount]);
 
+  // ── ESDOMED / Trabajo Social: certificaciones del RNPN ──
+  // La colección no se abre al navegador: se escucha el documento con los
+  // conteos, que el servidor mueve junto con cada certificación. A ESDOMED se le
+  // avisa cuando llega una entrega y a Trabajo Social cuando se le devuelve una.
+  useEffect(() => {
+    if (!esEsdomed && !esTS) return;
+    let vista: number | null = null;
+    return onSnapshot(
+      doc(db, DOC_RESUMEN_CERTIFICACIONES.coleccion, DOC_RESUMEN_CERTIFICACIONES.id),
+      { includeMetadataChanges: true },
+      (snap) => {
+        const datos = snap.data();
+        const conteo = conteoCertificaciones(datos);
+        const pendientesMias = esTS ? conteo.noRecibidas : conteo.porConfirmar;
+        setCount("certificacionesRnpn", pendientesMias);
+        // La copia local puede ser de otro día: el punto de partida de los avisos sale del servidor.
+        if (snap.metadata.fromCache) return;
+        const hora = (datos?.[esTS ? "devueltaEn" : "llegoEn"] as { toMillis?: () => number } | undefined)?.toMillis?.() ?? 0;
+        if (vista !== null && hora > vista) {
+          addToast(esTS
+            ? { tipo: "certificacion_rnpn", titulo: "ESDOMED no recibió una certificación RNPN", mensaje: "Revisa el motivo para corregirla o volver a entregarla." }
+            : { tipo: "certificacion_rnpn", titulo: "Trabajo Social entregó certificaciones RNPN", mensaje: `${pendientesMias} por confirmar` });
+        }
+        vista = hora;
+      },
+      () => { /* el contador no es crítico */ },
+    );
+  }, [esEsdomed, esTS, addToast, setCount]);
+
   // ── Admin: solicitudes de eliminación de fichas UCI/UCIN ──
   const knownEliminacionesCriticas = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -465,7 +498,7 @@ export function NotificacionesProvider({ children }: { children: ReactNode }) {
 
   const pendientes: Pendientes = {
     ...counts,
-    total: counts.fallecidos + counts.traslados + counts.trasladosExternos + counts.altas + counts.incapacidades + counts.anexo5 + counts.impresiones + counts.recepciones + counts.conapina + counts.solicitudesLesion + counts.reposiciones + counts.solicitudesSis + counts.cuidadosCriticosEliminacion + counts.simmowReportes,
+    total: counts.fallecidos + counts.traslados + counts.trasladosExternos + counts.altas + counts.incapacidades + counts.anexo5 + counts.impresiones + counts.recepciones + counts.conapina + counts.solicitudesLesion + counts.reposiciones + counts.solicitudesSis + counts.cuidadosCriticosEliminacion + counts.simmowReportes + counts.certificacionesRnpn,
   };
 
   return (
