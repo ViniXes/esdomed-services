@@ -12,7 +12,7 @@ import {
   validarBaja, validarFechaBaja, validarFechaBajaRrhh, validarNombreBaja, validarTipoBaja, type BajaSis, type DatosBajaSis,
 } from "@/lib/usuariosSisDeshabilitados";
 import { ErrorSis, mensajeError, useSis } from "./api";
-import { Contexto, Parte, PreguntaFecha, Titulo, fechaLarga } from "./asistente";
+import { Contexto, OpcionRadio, Parte, PreguntaFecha, Titulo, fechaLarga } from "./asistente";
 import {
   Aviso, Dialogo, Hero, Pasos, botonHeroSuave, botonPrimario, botonSecundario, entrada, inputCls, preguntaCls,
 } from "./ui";
@@ -191,37 +191,17 @@ export function ReportarBajaSis() {
                 <Contexto>{nombre}</Contexto>
               </div>
               <div role="radiogroup" aria-label="Tipo de usuario" className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {TIPOS_USUARIO_SIS.map((t) => {
-                  const activo = tipoUsuario === t.value;
-                  return (
-                    <label
-                      key={t.value}
-                      className={`flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-cyan-500 ${
-                        activo
-                          ? "border-blue-300 bg-blue-50 text-blue-900 shadow-sm shadow-blue-950/5 dark:border-blue-700 dark:bg-blue-950/35 dark:text-blue-100"
-                          : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:bg-blue-50/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-blue-800 dark:hover:bg-blue-950/20"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="tipo-usuario-sis"
-                        value={t.value}
-                        checked={activo}
-                        onChange={() => { setTipoUsuario(t.value); if (error) setError(""); }}
-                        className="sr-only"
-                      />
-                      <span
-                        aria-hidden="true"
-                        className={`flex size-[1.125rem] shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                          activo ? "border-blue-600 dark:border-blue-300" : "border-slate-300 dark:border-slate-600"
-                        }`}
-                      >
-                        {activo && <span className="size-2 rounded-full bg-blue-600 dark:bg-blue-300" />}
-                      </span>
-                      {t.label}
-                    </label>
-                  );
-                })}
+                {TIPOS_USUARIO_SIS.map((t) => (
+                  <OpcionRadio
+                    key={t.value}
+                    grupo="tipo-usuario-sis"
+                    valor={t.value}
+                    activo={tipoUsuario === t.value}
+                    onElegir={() => { setTipoUsuario(t.value); if (error) setError(""); }}
+                  >
+                    {t.label}
+                  </OpcionRadio>
+                ))}
               </div>
             </>
           )}

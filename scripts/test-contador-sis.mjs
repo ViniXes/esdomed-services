@@ -86,7 +86,7 @@ assert.deepEqual(solicitudesPorAvisar([], antes, new Set()), []);
 // Texto del aviso: el de siempre.
 assert.deepEqual(avisoDeSolicitudSis(lista[0]), { titulo: "Nueva solicitud de usuario SIS", mensaje: "B · UCI" });
 assert.deepEqual(avisoDeSolicitudSis(lista[1]), { titulo: "Nueva solicitud de usuario SIS", mensaje: "A · Servicio sin indicar" });
-assert.deepEqual(avisoDeSolicitudSis(lista[4]), { titulo: "Nueva reposición de firma médica", mensaje: "E · Medicina / UCI" });
+assert.deepEqual(avisoDeSolicitudSis(lista[4]), { titulo: "Nueva reposición de usuario SIS", mensaje: "E · Medicina / UCI" });
 
 // Solo se recuenta cuando una solicitud entra o sale de "pendiente".
 assert.equal(cambiaPendientes("pendiente", "creado"), true);

@@ -81,6 +81,15 @@
         ],
         "createdAt": "2026-12-09T23:12:46.573Z",
         "reason": "Claude: falso positivo; el gris es del nombre del archivo sobre fondo blanco y el boton azul lleva file:text-white"
+      },
+      {
+        "rule": "ai-color-palette",
+        "value": "*",
+        "files": [
+          "src/app/medico/reposicion-llave-sis/page.tsx"
+        ],
+        "createdAt": "2026-12-17T20:00:48.332Z",
+        "reason": "Claude, falso positivo: .tema-hnes remapea violet-* al azul institucional en claro y oscuro (src/app/globals.css:99 y 164); clases anteriores a este cambio"
       }
     ]
   }

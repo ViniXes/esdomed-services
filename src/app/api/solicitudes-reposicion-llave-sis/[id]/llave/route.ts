@@ -44,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!actual.exists) return NextResponse.json({ error: "La solicitud ya no existe." }, { status: 404 });
   const datos = actual.data();
   if (!["llave_generada", "entregada"].includes(String(datos?.estado ?? ""))) {
-    return NextResponse.json({ error: "Marca primero la llave como generada para adjuntar su respaldo." }, { status: 400 });
+    return NextResponse.json({ error: "Marca primero el usuario como generado para adjuntar el respaldo." }, { status: 400 });
   }
 
   const ruta = `llaves_sis/reposiciones/${id}/${Date.now()}_${nombreSeguro(archivo.name)}`;

@@ -111,7 +111,7 @@ export async function GET(req: NextRequest) {
   const actividades = [
     ...registros.map((registro) => ({ ...registro, tipo: "usuarios_creados", etiqueta: "Usuarios SIS creados", responsableId: registro.creadoPorId, responsableNombre: registro.creadoPorNombre, fecha: registro.creadoEn })),
     ...llavesCreadas.map((registro) => ({ ...registro, tipo: "llaves_sis_creadas", etiqueta: "Llaves SIS creadas", responsableId: registro.enviadoPorId, responsableNombre: registro.enviadoPorNombre, fecha: registro.enviadoEn })),
-    ...reposicionesLlave.map((registro) => ({ ...registro, tipo: "reposiciones_llave_medica", etiqueta: "Reposiciones de llaves médicas", responsableId: registro.enviadoPorId, responsableNombre: registro.enviadoPorNombre, fecha: registro.enviadoEn })),
+    ...reposicionesLlave.map((registro) => ({ ...registro, tipo: "reposiciones_llave_medica", etiqueta: "Reposiciones de usuario SIS", responsableId: registro.enviadoPorId, responsableNombre: registro.enviadoPorNombre, fecha: registro.enviadoEn })),
   ].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
 
   return NextResponse.json({ actividades });

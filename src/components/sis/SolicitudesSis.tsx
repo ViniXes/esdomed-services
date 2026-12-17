@@ -11,7 +11,7 @@ import { BandejaUsuariosSis } from "./BandejaUsuariosSis";
 import { Hero, MarcaHero, PestanasHero } from "./ui";
 
 // Solicitudes SIS: los usuarios que se piden y, para quien gestiona el SIS, las
-// reposiciones de firma médica. DIMES consulta los usuarios, sin editar.
+// reposiciones de usuario de los médicos. DIMES consulta los usuarios, sin editar.
 
 type Bandeja = "usuarios" | "reposiciones";
 
@@ -47,7 +47,7 @@ export function SolicitudesSis() {
             onChange={setBandeja}
             opciones={[
               { id: "usuarios", label: "Usuarios SIS", n: usuarios },
-              { id: "reposiciones", label: "Reposiciones de firma", n: reposiciones },
+              { id: "reposiciones", label: "Reposiciones de usuario", n: reposiciones },
             ]}
           />
         ) : undefined}

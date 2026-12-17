@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { Check, Inbox, KeyRound, Loader2, SearchX } from "lucide-react";
+import { Check, Inbox, Loader2, SearchX, UserCog } from "lucide-react";
 import type { EstadoSolicitudLlaveSis } from "@/types";
 import { fechaHoraRegistro } from "@/lib/sisFormato";
 import { ESTADO_SOLICITUD_LLAVE_SIS_LABEL } from "@/lib/solicitudesLlavesSis";
@@ -16,8 +16,8 @@ import {
   type TonoPastilla,
 } from "./ui";
 
-// Bandeja de reposiciones de firma médica: el médico pide que le repongan su
-// llave SIS y quien gestiona el SIS la genera, la respalda y la entrega.
+// Bandeja de reposiciones de usuario SIS: el médico pide que le repongan su
+// usuario y quien gestiona el SIS lo genera y lo entrega.
 
 const RUTA = "/api/solicitudes-reposicion-llave-sis";
 const SIN_SOLICITUDES: SolicitudReposicionSis[] = [];
@@ -29,7 +29,7 @@ const TONO: Record<EstadoSolicitudLlaveSis, TonoPastilla> = {
 const FILTROS: { id: FiltroEstado<EstadoSolicitudLlaveSis>; label: string }[] = [
   { id: "pendiente", label: "Pendientes" },
   { id: "en_proceso", label: "En proceso" },
-  { id: "llave_generada", label: "Llave generada" },
+  { id: "llave_generada", label: "Usuario generado" },
   { id: "entregada", label: "Entregadas" },
   { id: "rechazada", label: "Rechazadas" },
   { id: "todas", label: "Todas" },
@@ -141,7 +141,7 @@ function FichaReposicion({ solicitud: s, onCerrar, onGuardada, onActualizada }: 
 
   const cambiarEstado = (nuevo: EstadoSolicitudLlaveSis) => {
     setEstado(nuevo);
-    // Sin llave generada no hay qué respaldar.
+    // Sin usuario generado no hay qué respaldar.
     if (!admiteRespaldoReposicion(nuevo)) setArchivo(null);
   };
 
@@ -195,7 +195,7 @@ function FichaReposicion({ solicitud: s, onCerrar, onGuardada, onActualizada }: 
 
   return (
     <Ficha
-      icono={KeyRound}
+      icono={UserCog}
       titulo={s.medicoNombre}
       detalle={(
         <>
@@ -220,7 +220,7 @@ function FichaReposicion({ solicitud: s, onCerrar, onGuardada, onActualizada }: 
         <Dato etiqueta="JVPM">{s.medicoJvpm || "—"}</Dato>
         <Dato etiqueta="Servicio">{serviciosReposicion(s) || "—"}</Dato>
         {s.llaveGeneradaEn && (
-          <Dato etiqueta="Llave generada por">
+          <Dato etiqueta="Usuario generado por">
             {[s.llaveGeneradaPorNombre, fechaHoraRegistro(s.llaveGeneradaEn)].filter(Boolean).join(" · ")}
           </Dato>
         )}
@@ -246,7 +246,7 @@ function FichaReposicion({ solicitud: s, onCerrar, onGuardada, onActualizada }: 
           elegido={archivo}
           onElegir={setArchivo}
           habilitado={admiteRespaldoReposicion(estado)}
-          motivoBloqueo="Disponible al marcar la llave como generada."
+          motivoBloqueo="Disponible al marcar el usuario como generado."
           ocupado={ocupado}
           onDescargar={() => void bajar()}
           onEliminar={() => void eliminar()}

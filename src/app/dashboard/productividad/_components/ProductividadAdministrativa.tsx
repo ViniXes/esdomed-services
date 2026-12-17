@@ -23,7 +23,7 @@ type ValoresCE = Record<(typeof CE)[number][0], number>;
 const SIN_CE: ValoresCE = { expedientesCE: 0, actualizacionesCE: 0, citasCE: 0 };
 const totalCE = (v: ValoresCE) => v.expedientesCE + v.actualizacionesCE + v.citasCE;
 const SIS = [
-  ["usuarios_creados", "Usuarios SIS creados"], ["llaves_sis_creadas", "Llaves SIS creadas"], ["reposiciones_llave_medica", "Reposiciones de llaves médicas"],
+  ["usuarios_creados", "Usuarios SIS creados"], ["llaves_sis_creadas", "Llaves SIS creadas"], ["reposiciones_llave_medica", "Reposiciones de usuario SIS"],
 ] as const;
 const VISTAS: { id: Vista; label: string; icon: typeof BarChart3 }[] = [{ id: "resumen", label: "Resumen", icon: BarChart3 }, { id: "graficos", label: "Gráficos", icon: BarChart3 }, { id: "sis", label: "Usuarios y llaves SIS", icon: KeyRound }];
 const selectCls = "appearance-none rounded-lg border border-slate-300 bg-slate-100 px-3 py-2 text-sm text-slate-900 transition focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100";

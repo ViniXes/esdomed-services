@@ -1,28 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
-import { duiValido, normalizarDui } from "@/lib/dui";
 import { SERVICIOS_HOSPITALARIOS } from "@/lib/servicios";
-import {
-  CARGOS_USUARIO_SIS,
-  ESPECIALIDADES_SIS,
-  SERVICIOS_EXTRA_SIS,
-  type CargoUsuarioSis,
-  TIPOS_DOCUMENTO_SIS,
-  type TipoDocumentoSis,
-  normalizarNombrePersona,
-  JEFATURAS_AUTORIZADORAS_SIS,
-} from "@/lib/solicitudesUsuarioSis";
+import { SERVICIOS_EXTRA_SIS } from "@/lib/solicitudesUsuarioSis";
+import { faltaEnSolicitud, leerSolicitudSis, type FaltaSolicitudSis } from "@/lib/solicitudUsuarioSisValidacion";
 import { COLECCION_SOLICITUDES_SIS, pendientesParaRol, veReposicionesSis } from "@/lib/solicitudesSisResumen";
 import { comprobarResumenSis, leerResumenSis, publicarResumenSis } from "@/lib/solicitudesSisResumenServidor";
 
 const SOLICITUDES = COLECCION_SOLICITUDES_SIS;
 
-const cargosValidos = new Set<string>(CARGOS_USUARIO_SIS.map((cargo) => cargo.value));
-const especialidadesValidas = new Set<string>(ESPECIALIDADES_SIS);
 const serviciosExtraValidos = new Set<string>(SERVICIOS_EXTRA_SIS);
-const tiposDocumentoValidos = new Set<string>(TIPOS_DOCUMENTO_SIS.map((tipo) => tipo.value));
-const jefaturasAutorizadorasValidas = new Set<string>(JEFATURAS_AUTORIZADORAS_SIS);
 
 function texto(value: unknown, max = 180) {
   return String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
@@ -70,44 +57,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 });
   }
 
-  const nombre = normalizarNombrePersona(texto(body.nombre, 120));
-  const tipoDocumento = texto(body.tipoDocumento ?? "dui", 30) as TipoDocumentoSis;
-  const numeroDocumentoCrudo = texto(body.numeroDocumento ?? body.dui, 40).toUpperCase();
-  const numeroDocumento = tipoDocumento === "dui" ? normalizarDui(numeroDocumentoCrudo) : numeroDocumentoCrudo;
-  const correo = texto(body.correo, 120).toLowerCase();
-  const telefono = String(body.telefono ?? "").replace(/\D/g, "").slice(0, 8);
-  const cargo = texto(body.cargo, 40) as CargoUsuarioSis;
-  const esMedicoInterno = cargo === "medico_interno";
-  const numeroJunta = texto(body.numeroJunta, 50).toUpperCase();
-  const especialidad = texto(body.especialidad, 100);
-  const esResidente = body.esResidente === "si" ? "si" : body.esResidente === "no" ? "no" : "";
-  const yaTuvoUsuario = body.yaTuvoUsuario === "si" ? "si" : body.yaTuvoUsuario === "no" ? "no" : "";
-  const servicio = texto(body.servicio, 160);
-  const autorizadoPor = texto(body.autorizadoPor, 120);
-
-  const partesNombre = nombre.split(/[\s'-]+/u).filter(Boolean);
-  if (nombre.length < 5 || partesNombre.length < 2) {
-    return NextResponse.json({ error: "Escribe el nombre completo tal como aparece en el DUI o documento." }, { status: 400 });
-  }
-  if (!tiposDocumentoValidos.has(tipoDocumento)) return NextResponse.json({ error: "Selecciona el tipo de documento." }, { status: 400 });
-  if (tipoDocumento === "dui" && !duiValido(numeroDocumento)) return NextResponse.json({ error: "El DUI debe tener 9 dígitos (formato 00000000-0)." }, { status: 400 });
-  if (tipoDocumento !== "dui" && !/^[A-Z0-9][A-Z0-9 ./-]{1,39}$/.test(numeroDocumento)) {
-    return NextResponse.json({ error: "Escribe un número de documento válido." }, { status: 400 });
-  }
-  if (!/^\S+@\S+\.\S+$/.test(correo)) return NextResponse.json({ error: "Escribe un correo electrónico válido." }, { status: 400 });
-  if (!/^\d{8}$/.test(telefono)) return NextResponse.json({ error: "El teléfono debe tener 8 dígitos." }, { status: 400 });
-  if (!cargosValidos.has(cargo)) return NextResponse.json({ error: "Selecciona el cargo o función." }, { status: 400 });
-  if (especialidad && !especialidadesValidas.has(especialidad)) return NextResponse.json({ error: "Selecciona una especialidad válida." }, { status: 400 });
-  if (!esResidente || !yaTuvoUsuario) return NextResponse.json({ error: "Completa las preguntas de usuario previo y residencia." }, { status: 400 });
-  // Sin servicio solo si quien llena marcó que el suyo no está en la lista
-  // (Radiología y otros que no existen en el SIS).
-  const servicioNoListado = body.servicioNoListado === true;
-  if (!servicio && !servicioNoListado) return NextResponse.json({ error: "Indica el servicio al que será asignado." }, { status: 400 });
+  // La misma validación del asistente; la respuesta dice en qué paso y campo se corrige.
+  const datos = leerSolicitudSis(body);
+  const falta = faltaEnSolicitud(datos);
+  if (falta) return NextResponse.json(falta, { status: 400 });
+  const { tipoDocumento, numeroDocumento, numeroJunta, servicio, servicioNoListado } = datos;
   if (servicio && !serviciosExtraValidos.has(servicio) && !(await obtenerServiciosHabilitados()).has(servicio)) {
-    return NextResponse.json({ error: "Selecciona uno de los servicios habilitados en ESDOMED." }, { status: 400 });
-  }
-  if (!jefaturasAutorizadorasValidas.has(autorizadoPor)) {
-    return NextResponse.json({ error: "Selecciona una jefatura autorizadora de la lista." }, { status: 400 });
+    return NextResponse.json({
+      paso: 3, campo: "servicio", error: "Selecciona uno de los servicios habilitados en ESDOMED.",
+    } satisfies FaltaSolicitudSis, { status: 400 });
   }
 
   // Evita que la misma persona deje varias solicitudes abiertas. La consulta es
@@ -125,22 +83,21 @@ export async function POST(req: NextRequest) {
 
   await adminDb.collection(SOLICITUDES).add({
     institucion: "Hospital Nacional El Salvador",
-    nombre,
+    nombre: datos.nombre,
     tipoDocumento,
     numeroDocumento,
     dui: tipoDocumento === "dui" ? numeroDocumento : null,
-    correo,
-    telefono,
-    cargo,
+    correo: datos.correo,
+    telefono: datos.telefono,
+    cargo: datos.cargo,
     numeroJunta: numeroJunta || null,
-    yaTuvoUsuario,
-    // El médico interno usa el servicio como asignación clínica y no debe
-    // enviarse una especialidad a SIS.
-    especialidad: esMedicoInterno ? "" : especialidad,
-    esResidente,
+    yaTuvoUsuario: datos.yaTuvoUsuario,
+    // El médico interno usa el servicio como asignación clínica: llega vacía.
+    especialidad: datos.especialidad,
+    esResidente: datos.esResidente,
     servicio,
     ...(servicioNoListado && !servicio ? { servicioNoListado: true } : {}),
-    autorizadoPor,
+    autorizadoPor: datos.autorizadoPor,
     estado: "pendiente",
     creadoEn: FieldValue.serverTimestamp(),
     actualizadoEn: FieldValue.serverTimestamp(),

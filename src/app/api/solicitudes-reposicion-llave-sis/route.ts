@@ -30,11 +30,11 @@ function fechaIso(value: unknown) {
 // registra contraseña: esta se ingresa directamente en Firma Digital.
 export async function POST(req: NextRequest) {
   const actor = await sesion(req);
-  if (!actor || actor.role !== "medico") return NextResponse.json({ error: "Solo los médicos pueden solicitar una reposición de llave." }, { status: 403 });
+  if (!actor || actor.role !== "medico") return NextResponse.json({ error: "Solo los médicos pueden solicitar una reposición de usuario SIS." }, { status: 403 });
 
   const abiertas = await adminDb.collection(SOLICITUDES).where("medicoId", "==", actor.uid).limit(20).get();
   if (abiertas.docs.some((doc) => ["pendiente", "en_proceso", "llave_generada"].includes(String(doc.data().estado)))) {
-    return NextResponse.json({ error: "Ya tienes una reposición de llave SIS en trámite." }, { status: 409 });
+    return NextResponse.json({ error: "Ya tienes una reposición de usuario SIS en trámite." }, { status: 409 });
   }
 
   await adminDb.collection(SOLICITUDES).add({

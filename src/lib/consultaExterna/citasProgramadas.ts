@@ -357,23 +357,27 @@ export function nombrePestana(s: string): string {
 /**
  * Opciones que calzan con lo escrito, la más parecida primero: todas las
  * palabras escritas deben aparecer (sin tildes ni mayúsculas); primero las que
- * empiezan por lo escrito, luego las que tienen una palabra que empieza así, y
- * al final las que solo lo contienen. Sin texto, devuelve todas en su orden.
+ * empiezan por lo escrito, luego las que tienen esa palabra completa, las que
+ * tienen una que empieza así, y al final las que solo lo contienen. `buscar` son
+ * otras palabras con las que se encuentra una opción ("UCI"), que no se muestran.
+ * Sin texto, devuelve todas en su orden.
  */
-export function filtrarOpciones<T extends { etiqueta: string }>(opciones: T[], consulta: string): T[] {
+export function filtrarOpciones<T extends { etiqueta: string; buscar?: string }>(opciones: T[], consulta: string): T[] {
   const q = clave(consulta);
   if (!q) return opciones;
   const palabras = q.split(" ");
-  const puntaje = (etiqueta: string): number => {
+  const puntaje = ({ etiqueta, buscar }: T): number => {
     const k = clave(etiqueta);
-    if (!palabras.every((p) => k.includes(p))) return -1;
+    const todo = buscar ? `${k} ${clave(buscar)}` : k;
+    if (!palabras.every((p) => todo.includes(p))) return -1;
     if (k.startsWith(q)) return 0;
-    const inicios = k.split(" ");
-    if (palabras.every((p) => inicios.some((w) => w.startsWith(p)))) return 1;
-    return 2;
+    const inicios = todo.split(" ");
+    if (palabras.every((p) => inicios.includes(p))) return 1;
+    if (palabras.every((p) => inicios.some((w) => w.startsWith(p)))) return 2;
+    return 3;
   };
   return opciones
-    .map((o, i) => ({ o, i, p: puntaje(o.etiqueta) }))
+    .map((o, i) => ({ o, i, p: puntaje(o) }))
     .filter((x) => x.p >= 0)
     .sort((a, b) => a.p - b.p || a.i - b.i)
     .map((x) => x.o);

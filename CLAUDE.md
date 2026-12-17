@@ -488,14 +488,23 @@ Reglas para código nuevo:
 
 ### Pantallas del SIS y portal de DIMES
 
-Solicitudes SIS, sus reposiciones de firma, Usuarios SIS deshabilitados y el Inicio de DIMES comparten `src/components/sis/` (rehecho el 2026-12-03 para seguir el design system). En el menú de ESDOMED/admin van en el grupo **SIS**.
+Solicitudes SIS, sus reposiciones de usuario, Usuarios SIS deshabilitados y el Inicio de DIMES comparten `src/components/sis/` (rehecho el 2026-12-03 para seguir el design system). En el menú de ESDOMED/admin van en el grupo **SIS**.
 
 - **Primitivos en `ui.tsx`** (`Hero`, `Pasos`, `Segmentos`, `Chip`, `Pastilla`, `Aviso`, `Vacio`, `Ficha`, `Dialogo`, botones): una pantalla nueva del SIS se arma con ellos, no con clases sueltas. Cada variante de botón trae **sus colores completos** (`botonTexto`, `botonTextoAnula`, `botonTextoPeligro`): no agregar otra clase de color encima de una variante, porque en Tailwind gana la que sale después en el CSS, no la última escrita.
 - **Llamadas en `api.ts`** (`useSis`, `useDatosSis`): las colecciones del SIS no tienen reglas, así que ninguna pantalla lee Firestore directo.
-- **Bandeja** (`SolicitudesSis.tsx`): un solo lugar con dos vistas (solicitudes de usuario y reposiciones de firma), filtro por estado con conteos y la ficha de cada solicitud en un diálogo (`Ficha`) para dar seguimiento. DIMES la ve en solo consulta. Lógica pura en `src/lib/solicitudesSisBandeja.ts`.
+- **Bandeja** (`SolicitudesSis.tsx`): un solo lugar con dos vistas (solicitudes de usuario y reposiciones de usuario), filtro por estado con conteos y la ficha de cada solicitud en un diálogo (`Ficha`) para dar seguimiento. DIMES la ve en solo consulta. Lógica pura en `src/lib/solicitudesSisBandeja.ts`.
 - **Tabla que se apila sola.** La de bajas usa una consulta de contenedor (`@container` + `@5xl:`), no de pantalla: con el menú abierto o en celular pasa a lista apilada sin desbordar a lo ancho. La nota de anulación va en su propia fila para no mover las columnas.
 - **DIMES** (`medico_licenciado_dimes`) tiene portal propio dentro de `/dashboard`: Inicio, Solicitudes SIS, Usuarios SIS deshabilitados y Unificación de expedientes (`MENU_DIMES` en `navEsdomed.ts`). Su Inicio (`InicioDimes.tsx`) usa `BannerBienvenida`: solicitudes pendientes (el contador que el menú ya escucha, sin lecturas extra), usuarios deshabilitados y lo último de cada lista, de una sola llamada a `GET /api/sis/inicio` (un conteo por agregación y dos listas de 5).
 - **DIMES no abre nada más.** `rutaPermitidaDimes()` sale del mismo menú; el layout del dashboard devuelve cualquier otra ruta a su Inicio y, mientras redirige, **no monta la página** (`vetadaParaDimes`): la página ajena no llega a leer nada. Una entrada nueva para DIMES se agrega a `MENU_DIMES` y queda permitida sola.
+
+### Solicitud de usuario SIS (pública) y reposición de usuario SIS
+
+`/solicitud-usuario-sis` (enlace en el login, sin cuenta) es un asistente de 4 pasos desde el 2026-12-17 (pedido del usuario): tus datos → tu puesto → asignación (servicio, especialidad y jefatura) → confirmar. Pantalla en `SolicitarUsuarioSis.tsx`.
+
+- **Listas con búsqueda.** Tipo de empleado, servicio, especialidad y jefatura usan `ListaConBusqueda`, la misma de Citas 2027: un cambio ahí afecta a las dos. `buscar` en una opción son palabras extra que la encuentran sin mostrarse ("UCI", "Bienestar Magisterial", el cargo de una jefatura); lo que se ve y se guarda es siempre el texto del SIS. En pantallas táctiles la casilla sube para que la lista quepa sobre el teclado, y las opciones son más altas.
+- **Validación compartida.** `src/lib/solicitudUsuarioSisValidacion.ts`, la misma en pantalla y en la API, que responde `{ paso, campo, error }`: el error sale bajo su campo. Que el servicio siga habilitado lo comprueba solo la API, contra el catálogo vivo.
+- **Reposición.** Ya no se entregan llaves, sino usuarios (pedido del usuario, 2026-12-17): en el portal médico es "Solicitud de reposición de usuario SIS", y en la bandeja, "Reposiciones de usuario" con el estado "Usuario generado". Solo cambiaron los textos: la ruta `/medico/reposicion-llave-sis`, la colección, los estados (`llave_generada`) y los campos conservan su nombre.
+- Prueba: `node scripts/test-solicitud-usuario-sis.mjs`.
 
 ### Navegación (menú lateral) — registro declarativo
 

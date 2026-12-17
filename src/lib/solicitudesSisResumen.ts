@@ -130,7 +130,7 @@ export function solicitudesPorAvisar(
 /** Texto del aviso, igual para una solicitud de usuario que para una reposición. */
 export function avisoDeSolicitudSis(s: SolicitudSisResumen): { titulo: string; mensaje: string } {
   return {
-    titulo: s.tipo === "reposicion_llave" ? "Nueva reposición de firma médica" : "Nueva solicitud de usuario SIS",
+    titulo: s.tipo === "reposicion_llave" ? "Nueva reposición de usuario SIS" : "Nueva solicitud de usuario SIS",
     mensaje: `${s.nombre} · ${s.servicio || "Servicio sin indicar"}`,
   };
 }

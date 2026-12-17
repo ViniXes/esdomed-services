@@ -1,7 +1,7 @@
 import {
   Activity, Ambulance, ArrowRightLeft, BarChart3, BookOpenText, Building2, ClipboardList, ClipboardPen,
-  Contact, DoorOpen, FileChartColumnIncreasing, FileClock, FileStack, FileText, FolderOpen, HeartPulse, KeyRound, LayoutDashboard,
-  LayoutGrid, Phone, Printer, Send, ShieldAlert, Siren, Table2, UserSearch,
+  Contact, DoorOpen, FileChartColumnIncreasing, FileClock, FileStack, FileText, FolderOpen, HeartPulse, LayoutDashboard,
+  LayoutGrid, Phone, Printer, Send, ShieldAlert, Siren, Table2, UserCog, UserSearch,
 } from "lucide-react";
 import type { NavItem } from "@/components/Sidebar";
 import type { Pendientes } from "@/contexts/NotificacionesContext";
@@ -64,7 +64,7 @@ const MENU_MEDICO: SeccionNav[] = [
       { href: "/medico/fallecidos", label: "Fallecidos", icon: HeartPulse, tone: "rose" },
       // Globo: solicitudes de notificación que el comité difunde a todos los médicos.
       { href: "/medico/conapina-fgr", label: "CONAPINA / FGR", icon: ShieldAlert, globo: "solicitudesLesion" },
-      { href: "/medico/reposicion-llave-sis", label: "Reposición de llave SIS", icon: KeyRound },
+      { href: "/medico/reposicion-llave-sis", label: "Solicitud de reposición de usuario SIS", icon: UserCog },
     ],
   },
   {
