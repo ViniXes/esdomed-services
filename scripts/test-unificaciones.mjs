@@ -27,6 +27,11 @@ for (const rol of ["esdomed", "asistente_esdomed", "admin", "agenda_ce"]) assert
 for (const rol of ["medico", "trabajo_social", "psicologia", "consulta_externa", "medico_licenciado_dimes", "pantalla_ce", undefined]) {
   assert.equal(acceso.gestionaUnificaciones(rol), false, String(rol));
 }
+for (const rol of ["esdomed", "asistente_esdomed", "admin", "agenda_ce", "medico_licenciado_dimes"]) assert.equal(acceso.veUnificaciones(rol), true, rol);
+for (const rol of ["medico", "trabajo_social", "psicologia", "consulta_externa", "", null]) assert.equal(acceso.veUnificaciones(rol), false, String(rol));
+assert.equal(acceso.gestionaUnificaciones("medico_licenciado_dimes"), false, "DIMES solo consulta");
+assert.equal(acceso.anulaUnificacion("medico_licenciado_dimes", "u1", "u1"), false);
+assert.equal(acceso.rutaUnificaciones("medico_licenciado_dimes"), "/dashboard/unificaciones");
 for (const rol of ["medico", "trabajo_social", "psicologia", "agenda_ce", "esdomed"]) assert.equal(acceso.consultaUnificacion(rol), true, rol);
 for (const rol of ["pantalla_ce", "mensajes_ce", "rrhh", "", null]) assert.equal(acceso.consultaUnificacion(rol), false, String(rol));
 assert.equal(acceso.rutaUnificaciones("agenda_ce"), "/consulta-externa/unificaciones");
@@ -143,7 +148,7 @@ const esdomed = transpilar("../src/lib/navEsdomed.ts", requerir);
 const consultaExterna = transpilar("../src/lib/navConsultaExterna.ts", requerir);
 const deEsdomed = (role) => esdomed.navItemsEsdomed({ uid: "u", role }, {}).filter((i) => i.href === acceso.RUTA_UNIFICACIONES);
 for (const role of ["esdomed", "asistente_esdomed", "admin"]) assert.deepEqual(deEsdomed(role).map((i) => i.group), ["Pacientes"], role);
-assert.equal(deEsdomed("medico_licenciado_dimes").length, 0, "DIMES no");
+assert.deepEqual(deEsdomed("medico_licenciado_dimes").map((i) => i.group), [undefined], "DIMES la tiene suelta en su menú");
 const deCE = (role) => consultaExterna.navItemsConsultaExterna({ uid: "u", role }).filter((i) => i.href === acceso.RUTA_UNIFICACIONES_CE);
 assert.equal(deCE("agenda_ce").length, 1);
 assert.equal(deCE("admin").length, 0, "ESDOMED la tiene en su panel, no dos veces");

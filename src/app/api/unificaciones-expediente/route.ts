@@ -1,19 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { gestionaUnificaciones } from "@/lib/accesoUnificaciones";
+import { gestionaUnificaciones, veUnificaciones } from "@/lib/accesoUnificaciones";
 import { quienLlama } from "@/lib/quienLlama";
 import { hoyElSalvador } from "@/lib/sisFormato";
 import { validarRango, validarUnificacion } from "@/lib/unificacionesExpediente";
 import { UnificacionEnConflicto, crearUnificacion, leerUnificaciones } from "@/lib/unificacionesExpedienteServidor";
 
 // Unificación de expedientes. La reportan y la consultan ESDOMED, el admin y las
-// digitadoras de Consulta Externa.
+// digitadoras de Consulta Externa; DIMES solo la consulta.
 
 // Son datos de pacientes: que nada entre el servidor y el navegador los guarde.
 const SIN_CACHE = { headers: { "Cache-Control": "private, no-store" } };
 
 // GET ?desde=&hasta= — el listado de esas fechas de unificación (sin fechas, todo).
 export async function GET(req: NextRequest) {
-  const quien = await quienLlama(req, gestionaUnificaciones);
+  const quien = await quienLlama(req, veUnificaciones);
   if (!quien) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
 
   const { searchParams } = new URL(req.url);

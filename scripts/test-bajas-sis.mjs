@@ -289,11 +289,12 @@ const nav = transpilar("../src/lib/navEsdomed.ts", (r) => (r === "@/lib/navRegis
 const pendientes = { solicitudesSis: 4 };
 const menu = (role) => nav.navItemsEsdomed({ uid: "u", role }, pendientes);
 
-// DIMES: Inicio y las dos consultas del SIS, sueltas (sin grupo).
+// DIMES: Inicio y sus tres consultas, sueltas (sin grupo).
 assert.deepEqual(menu("medico_licenciado_dimes").map((i) => [i.label, i.href, i.group, i.badge]), [
   ["Inicio", "/dashboard", undefined, undefined],
   ["Solicitudes SIS", "/dashboard/solicitudes-usuarios-sis", undefined, 4],
   ["Usuarios SIS deshabilitados", "/dashboard/usuarios-sis-deshabilitados", undefined, undefined],
+  ["Unificación de expedientes", "/dashboard/unificaciones", undefined, undefined],
 ]);
 // Admin y asistente: el grupo SIS con las dos; ya no van en Administración.
 for (const role of ["admin", "asistente_esdomed"]) {
@@ -311,7 +312,9 @@ assert.equal(nav.rutaPermitidaDimes("/dashboard/solicitudes-usuarios-sis"), true
 assert.equal(nav.rutaPermitidaDimes("/dashboard/usuarios-sis-deshabilitados"), true);
 assert.equal(nav.rutaPermitidaDimes("/dashboard/usuarios-sis-deshabilitados/reportar"), true, "la pantalla misma lo devuelve a la tabla");
 assert.equal(nav.rutaPermitidaDimes("/dashboard/usuarios"), false, "Inicio es exacto: no abre el resto del panel");
+assert.equal(nav.rutaPermitidaDimes("/dashboard/unificaciones"), true);
 assert.equal(nav.rutaPermitidaDimes("/dashboard/pacientes"), false);
+assert.equal(nav.rutaPermitidaDimes("/dashboard/certificaciones-rnpn"), false);
 assert.equal(nav.rutaPermitidaDimes("/dashboard/usuarios-sis-deshabilitadosX"), false);
 
 console.log("OK: SIS (usuarios deshabilitados, bandeja de solicitudes y menú)");

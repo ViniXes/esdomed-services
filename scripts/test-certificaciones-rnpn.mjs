@@ -37,14 +37,14 @@ assert.equal(acceso.recibeCertificaciones("trabajo_social"), false, "Trabajo Soc
 for (const rol of ["trabajo_social_ce", "medico", "psicologia", "agenda_ce", "medico_licenciado_dimes", "", null, undefined]) {
   assert.equal(acceso.veCertificaciones(rol), false, String(rol));
 }
-const puede = (rol, estado) => ["recibir", "no_recibida", "corregir", "anular"].filter((a) => acceso.puedeCertificacion(a, rol, estado));
+const puede = (rol, estado) => ["recibir", "no_recibida", "corregir", "anular", "comentar"].filter((a) => acceso.puedeCertificacion(a, rol, estado));
 assert.deepEqual(puede("trabajo_social", "entregada"), ["corregir", "anular"]);
 assert.deepEqual(puede("trabajo_social", "no_recibida"), ["corregir", "anular"]);
 assert.deepEqual(puede("trabajo_social", "archivada"), [], "una archivada ya no la toca");
 assert.deepEqual(puede("esdomed", "entregada"), ["recibir", "no_recibida"]);
 assert.deepEqual(puede("esdomed", "no_recibida"), [], "espera a Trabajo Social");
-assert.deepEqual(puede("esdomed", "archivada"), []);
-assert.deepEqual(puede("asistente_esdomed", "archivada"), ["anular"]);
+assert.deepEqual(puede("esdomed", "archivada"), ["comentar"], "la bitácora se abre al archivar");
+assert.deepEqual(puede("asistente_esdomed", "archivada"), ["anular", "comentar"]);
 assert.deepEqual(puede("admin", "entregada"), ["recibir", "no_recibida", "anular"]);
 for (const rol of [...RECIBEN, "trabajo_social"]) assert.deepEqual(puede(rol, "anulada"), [], `anulada: ${rol}`);
 assert.deepEqual(puede("medico", "entregada"), []);
@@ -82,6 +82,13 @@ assert.deepEqual(falla([una], "2026-02-30"), [3, 0]);
 assert.deepEqual(falla([una], ""), [3, 0]);
 assert.equal(c.validarFechaEntrega("2026-12-17", HOY).ok, true);
 
+// ── Bitácora ──
+assert.deepEqual(c.validarComentario("  Se  revisó \r\n\n\n\n con la  jefatura \n"), { ok: true, texto: "Se revisó\n\ncon la jefatura" }, "conserva los renglones");
+assert.equal(c.validarComentario(" \n ").ok, false);
+assert.equal(c.validarComentario(undefined).ok, false); assert.equal(c.validarComentario({ a: 1 }).ok, false);
+assert.equal(c.validarComentario("a".repeat(c.COMENTARIO_MAX)).ok, true);
+assert.equal(c.validarComentario("a".repeat(c.COMENTARIO_MAX + 1)).ok, false, "avisa en vez de cortar lo escrito");
+
 // ── Dónde queda ──
 assert.equal(c.carpetaCertificacion("2027-01-04"), "HNES-RNPN-2027");
 assert.equal(c.textoUbicacion(c.ubicacionCertificacion("2026-12-17")), "Archivero H, gaveta 4, carpeta HNES-RNPN-2026");
@@ -98,7 +105,7 @@ assert.deepEqual(c.contarPendientes([{ estado: "entregada" }, { estado: "no_reci
 // ── Registro ──
 const archivada = {
   ...limpia, id: "a", fechaEntrega: "2026-12-17", estado: "archivada", entregadaPorNombre: "Social de Prueba", entregadaEn: "2026-12-17T16:00:00Z",
-  recibidaPorNombre: "Operativo de Prueba", recibidaEn: "2026-12-17T20:05:00Z", ubicacion: c.ubicacionCertificacion("2026-12-17"), motivo: "", fallecido: true, historial: [],
+  recibidaPorNombre: "Operativo de Prueba", recibidaEn: "2026-12-17T20:05:00Z", ubicacion: c.ubicacionCertificacion("2026-12-17"), motivo: "", fallecido: true, historial: [], comentarios: [],
 };
 for (const t of ["12345", "1234526", "0123", "lopez ana", "nacimiento", "operativo", "rnpn-2026", ""]) assert.equal(c.coincideCertificacion(archivada, t), true, t);
 for (const t of ["99999", "matrimonio", "lopez pedro"]) assert.equal(c.coincideCertificacion(archivada, t), false, t);

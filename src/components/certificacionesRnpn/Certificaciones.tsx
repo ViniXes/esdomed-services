@@ -106,6 +106,13 @@ export function Certificaciones() {
       : `Marcada como no recibida: ${c.paciente}. Trabajo Social ya ve el motivo.`);
   };
 
+  const comentar = async (id: string, comentario: string) => {
+    const { certificacion } = await llamar<{ certificacion: Certificacion }>(`${RUTA_API}/${encodeURIComponent(id)}`, "PATCH", { accion: "comentar", texto: comentario });
+    // Si mientras tanto cerró la ficha, no se vuelve a abrir.
+    setAbierta((actual) => (actual?.id === id ? certificacion : actual));
+    registro.recargar();
+  };
+
   const pedir = (accion: AccionEnDialogo, certificaciones: Certificacion[]) => {
     // La ficha es un diálogo nativo y quedaría encima del otro: se cierra antes.
     setAbierta(null);
@@ -197,7 +204,13 @@ export function Certificaciones() {
       )}
 
       {abierta && (
-        <FichaCertificacion certificacion={abierta} rol={rol} onAccion={(accion) => pedir(accion, [abierta])} onCerrar={() => setAbierta(null)} />
+        <FichaCertificacion
+          certificacion={abierta}
+          rol={rol}
+          onAccion={(accion) => pedir(accion, [abierta])}
+          onComentar={(comentario) => comentar(abierta.id, comentario)}
+          onCerrar={() => setAbierta(null)}
+        />
       )}
       {porHacer?.accion === "recibir" && (
         <DialogoRecibir

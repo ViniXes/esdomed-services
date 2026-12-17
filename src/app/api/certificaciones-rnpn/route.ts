@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { entregaCertificaciones, veCertificaciones } from "@/lib/accesoCertificacionesRnpn";
+import { entregaCertificaciones, recibeCertificaciones, veCertificaciones } from "@/lib/accesoCertificacionesRnpn";
 import { validarEntrega } from "@/lib/certificacionesRnpn";
 import { crearEntrega, leerPendientes, leerRegistro } from "@/lib/certificacionesRnpnServidor";
 import { quienLlama } from "@/lib/quienLlama";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
 
   try {
     if (searchParams.get("vista") === "pendientes") return NextResponse.json({ certificaciones: await leerPendientes() }, SIN_CACHE);
-    return NextResponse.json({ ...rango, certificaciones: await leerRegistro(rango) }, SIN_CACHE);
+    return NextResponse.json({ ...rango, certificaciones: await leerRegistro(rango, recibeCertificaciones(quien.rol)) }, SIN_CACHE);
   } catch (error) {
     console.error("No se pudieron leer las certificaciones RNPN", error);
     return NextResponse.json({ error: "No se pudo cargar la lista. Intenta de nuevo." }, { status: 500 });

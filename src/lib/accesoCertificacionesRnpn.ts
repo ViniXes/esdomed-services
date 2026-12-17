@@ -20,17 +20,19 @@ export const recibeCertificaciones = (rol: Rol): boolean =>
 /** Las dos áreas ven las pendientes, el registro y dónde quedó la de un paciente. */
 export const veCertificaciones = (rol: Rol): boolean => entregaCertificaciones(rol) || recibeCertificaciones(rol);
 
-export type AccionCertificacion = "recibir" | "no_recibida" | "corregir" | "anular";
+export type AccionCertificacion = "recibir" | "no_recibida" | "corregir" | "anular" | "comentar";
 
 /**
  * Lo que puede hacer cada quien según en qué va. Trabajo Social corrige, vuelve a
  * entregar o anula mientras no esté archivada (cualquiera del equipo: se cubren
- * los turnos). Una archivada solo la anulan el admin y el asistente ESDOMED.
+ * los turnos). Una archivada solo la anulan el admin y el asistente ESDOMED; en
+ * su bitácora comenta cualquiera de ESDOMED.
  */
 export function puedeCertificacion(accion: AccionCertificacion, rol: Rol, estado: EstadoCertificacion): boolean {
   if (estado === "anulada") return false;
   if (accion === "recibir" || accion === "no_recibida") return recibeCertificaciones(rol) && estado === "entregada";
   const sinArchivar = estado !== "archivada";
+  if (accion === "comentar") return recibeCertificaciones(rol) && !sinArchivar;
   if (accion === "corregir") return entregaCertificaciones(rol) && sinArchivar;
   return (entregaCertificaciones(rol) && sinArchivar) || rol === "admin" || rol === "asistente_esdomed";
 }

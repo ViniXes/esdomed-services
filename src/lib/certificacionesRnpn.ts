@@ -21,6 +21,7 @@ export const MAX_POR_ENTREGA = 30;
 export const NUMERO_MAX = 40;
 export const DETALLE_MAX = 80;
 export const OBSERVACION_MAX = 300;
+export const COMENTARIO_MAX = 500;
 
 // ── Catálogo: lo que emite el RNPN ──
 
@@ -102,6 +103,13 @@ export interface PasoHistorial {
   detalle: string;
 }
 
+/** Una anotación de ESDOMED en la bitácora de una archivada. Se agregan; no se cambian ni se borran. */
+export interface Comentario {
+  texto: string;
+  porNombre: string;
+  en: string | null;
+}
+
 /** Una certificación tal como la recibe la pantalla: sin uids. */
 export interface Certificacion extends DatosCertificacion {
   id: string;
@@ -118,6 +126,8 @@ export interface Certificacion extends DatosCertificacion {
   /** Tiene una defunción confirmada en services. */
   fallecido: boolean;
   historial: PasoHistorial[];
+  /** La bitácora, del más viejo al más nuevo. Es de ESDOMED: a Trabajo Social le llega vacía. */
+  comentarios: Comentario[];
 }
 
 // ── Dónde queda ──
@@ -200,6 +210,14 @@ export function validarCertificacion(entrada: Entrada<DatosCertificacion>): Vali
       observacion: textoSimple(entrada.observacion, OBSERVACION_MAX),
     },
   };
+}
+
+/** Conserva los saltos de línea: una anotación puede llevar varios renglones. */
+export function validarComentario(valor: unknown): Validado<{ texto: string }> {
+  const texto = (typeof valor === "string" ? valor : "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (!texto) return { ok: false, error: "Escribe el comentario." };
+  if (texto.length > COMENTARIO_MAX) return { ok: false, error: `El comentario lleva hasta ${COMENTARIO_MAX} letras. Divídelo en dos.` };
+  return { ok: true, texto };
 }
 
 /** La misma certificación dos veces en una entrega: mismo paciente, tipo y número. */

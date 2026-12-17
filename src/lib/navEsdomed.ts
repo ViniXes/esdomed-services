@@ -200,13 +200,14 @@ const MENU_ESDOMED: SeccionNav[] = [
   },
 ];
 
-// DIMES: su Inicio y las dos consultas del SIS, sin grupos (son tres entradas).
+// DIMES: su Inicio y lo que consulta del SIS, sin grupos (son cuatro entradas).
 const MENU_DIMES: SeccionNav[] = [
   {
     entradas: [
       { href: "/dashboard", label: "Inicio", icon: LayoutDashboard, exact: true },
       { href: RUTA_SOLICITUDES_SIS, label: "Solicitudes SIS", icon: UserPlus, globo: "solicitudesSis" },
       { href: RUTA_BAJAS_SIS, label: "Usuarios SIS deshabilitados", icon: UserX },
+      { href: RUTA_UNIFICACIONES, label: "Unificación de expedientes", icon: Merge },
     ],
   },
 ];

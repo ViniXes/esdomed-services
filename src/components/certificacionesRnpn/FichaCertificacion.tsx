@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { Ban, CircleCheckBig, FileBadge, FileX2, Pencil, Send } from "lucide-react";
 import { Dato, Ficha, Pastilla, botonPrimario, botonSecundario } from "@/components/sis/ui";
-import { RUTA_ENTREGAR_CERTIFICACIONES, puedeCertificacion } from "@/lib/accesoCertificacionesRnpn";
+import { RUTA_ENTREGAR_CERTIFICACIONES, puedeCertificacion, type AccionCertificacion } from "@/lib/accesoCertificacionesRnpn";
 import { fechaHoraRegistro } from "@/lib/sisFormato";
 import { fechaBajaTexto } from "@/lib/usuariosSisDeshabilitados";
 import {
   NOMBRE_ACCION_HISTORIAL, NOMBRE_ESTADO_CERTIFICACION, conservarHasta, nombreCertificacion, type Certificacion,
 } from "@/lib/certificacionesRnpn";
+import { Bitacora } from "./Bitacora";
 import { TONO_ESTADO } from "./FilaCertificacion";
 
 /** Lo que se confirma en un diálogo. Corregir no: abre el asistente. */
@@ -15,13 +16,15 @@ export type AccionEnDialogo = "recibir" | "no_recibida" | "anular";
 export const rutaCorregir = (id: string): string => `${RUTA_ENTREGAR_CERTIFICACIONES}?corregir=${encodeURIComponent(id)}`;
 
 /** Todo lo de una certificación: datos, dónde quedó, recorrido y lo que puede hacer quien la abre. */
-export function FichaCertificacion({ certificacion: c, rol, onAccion, onCerrar }: {
+export function FichaCertificacion({ certificacion: c, rol, onAccion, onComentar, onCerrar }: {
   certificacion: Certificacion;
   rol: string | undefined;
   onAccion: (accion: AccionEnDialogo) => void;
+  /** Guarda un comentario en la bitácora; lanza si no se pudo. */
+  onComentar: (texto: string) => Promise<void>;
   onCerrar: () => void;
 }) {
-  const puede = (accion: AccionEnDialogo | "corregir") => puedeCertificacion(accion, rol, c.estado);
+  const puede = (accion: AccionCertificacion) => puedeCertificacion(accion, rol, c.estado);
   const hayAcciones = (["recibir", "no_recibida", "corregir", "anular"] as const).some(puede);
   return (
     <Ficha
@@ -94,6 +97,11 @@ export function FichaCertificacion({ certificacion: c, rol, onAccion, onCerrar }
           ))}
         </ol>
       </section>
+
+      {/* Al final: crece con los años y no debe tapar lo demás. */}
+      {(puede("comentar") || c.comentarios.length > 0) && (
+        <Bitacora comentarios={c.comentarios} onComentar={puede("comentar") ? onComentar : undefined} />
+      )}
     </Ficha>
   );
 }

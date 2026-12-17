@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { entregaCertificaciones, recibeCertificaciones, veCertificaciones } from "@/lib/accesoCertificacionesRnpn";
-import { validarEntrega } from "@/lib/certificacionesRnpn";
+import { validarComentario, validarEntrega } from "@/lib/certificacionesRnpn";
 import {
-  anularCertificacion, corregirCertificacion, leerCertificacion, marcarNoRecibida, type ResultadoCambio,
+  anularCertificacion, comentarCertificacion, corregirCertificacion, leerCertificacion, marcarNoRecibida, type ResultadoCambio,
 } from "@/lib/certificacionesRnpnServidor";
 import { quienLlama } from "@/lib/quienLlama";
 import { hoyElSalvador } from "@/lib/sisFormato";
@@ -10,7 +10,7 @@ import { validarMotivoAnulacion } from "@/lib/usuariosSisDeshabilitados";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-const PERMISO = { no_recibida: recibeCertificaciones, anular: veCertificaciones, corregir: entregaCertificaciones } as const;
+const PERMISO = { no_recibida: recibeCertificaciones, anular: veCertificaciones, corregir: entregaCertificaciones, comentar: recibeCertificaciones } as const;
 type Accion = keyof typeof PERMISO;
 
 // GET — una certificación, para corregirla o volver a entregarla.
@@ -29,6 +29,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
 
 // PATCH { accion: "no_recibida", motivo }                — ESDOMED: el papel no llegó o trae un error.
 // PATCH { accion: "anular", motivo }                     — se reportó por error.
+// PATCH { accion: "comentar", texto }                    — ESDOMED anota en la bitácora de una archivada.
 // PATCH { accion: "corregir", fechaEntrega, certificacion } — Trabajo Social corrige o vuelve a entregar.
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   const cuerpo = await req.json().catch(() => null) as Record<string, unknown> | null;
@@ -45,6 +46,10 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
       const valida = validarEntrega({ fechaEntrega: cuerpo.fechaEntrega, certificaciones: [cuerpo.certificacion] }, hoyElSalvador());
       if (!valida.ok) return NextResponse.json({ error: valida.error, paso: valida.paso }, { status: 400 });
       resultado = await corregirCertificacion(id, valida.certificaciones[0], valida.fechaEntrega, quien);
+    } else if (accion === "comentar") {
+      const comentario = validarComentario(cuerpo.texto);
+      if (!comentario.ok) return NextResponse.json({ error: comentario.error }, { status: 400 });
+      resultado = await comentarCertificacion(id, comentario.texto, quien);
     } else {
       const motivo = validarMotivoAnulacion(cuerpo.motivo);
       if (!motivo.ok) return NextResponse.json({ error: "Escribe el motivo, con al menos 10 letras." }, { status: 400 });
@@ -54,6 +59,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if (resultado === "no_aplica") {
       return NextResponse.json({ error: "Esa certificación ya cambió de estado. Actualiza la lista." }, { status: 409 });
     }
+    // La ficha sigue abierta al comentar: vuelve con la bitácora al día.
+    if (accion === "comentar") return NextResponse.json({ certificacion: await leerCertificacion(id, true) });
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("No se pudo cambiar la certificación RNPN", error);

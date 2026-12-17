@@ -24,8 +24,8 @@ function DashboardContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const esJefeMedicinaCritica = esJefeCuidadosCriticos(profile);
-  // DIMES solo abre lo de su menú (Inicio, Solicitudes SIS y Usuarios SIS
-  // deshabilitados): aun escribiendo otra URL del dashboard, vuelve a su Inicio.
+  // DIMES solo abre lo de su menú (`MENU_DIMES`): aun escribiendo otra URL del
+  // dashboard, vuelve a su Inicio.
   const vetadaParaDimes = esDimes(profile?.role) && !rutaPermitidaDimes(pathname);
 
   useEffect(() => {

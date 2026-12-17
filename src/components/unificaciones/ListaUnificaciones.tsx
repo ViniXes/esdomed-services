@@ -11,7 +11,7 @@ import { BotonActualizar, BotonExcel, Buscador, FiltroPeriodo } from "@/componen
 import {
   Aviso, FilasCargando, Hero, Pastilla, Vacio, botonHero, botonPrimario, botonSecundario, botonTextoAnula, tarjeta,
 } from "@/components/sis/ui";
-import { gestionaUnificaciones, rutaUnificaciones } from "@/lib/accesoUnificaciones";
+import { gestionaUnificaciones, rutaUnificaciones, veUnificaciones } from "@/lib/accesoUnificaciones";
 import { fechaHoraRegistro, hoyElSalvador } from "@/lib/sisFormato";
 import { fechaBajaTexto } from "@/lib/usuariosSisDeshabilitados";
 import {
@@ -21,7 +21,8 @@ import {
 
 // Listado de expedientes unificados: de aquí sale el informe si lo piden. El
 // período va por la fecha de la unificación. Una reportada por error se anula:
-// sigue en el listado, marcada, con quién y por qué.
+// sigue en el listado, marcada, con quién y por qué. DIMES lo ve igual, sin
+// reportar ni anular.
 
 const RUTA_API = "/api/unificaciones-expediente";
 const SIN_UNIFICACIONES: Unificacion[] = [];
@@ -32,6 +33,7 @@ export function ListaUnificaciones() {
   const { profile, loading } = useAuth();
   const router = useRouter();
   const { llamar } = useSis();
+  const puedeEntrar = veUnificaciones(profile?.role);
   const gestiona = gestionaUnificaciones(profile?.role);
   const rutaReportar = `${rutaUnificaciones(profile?.role)}/reportar`;
 
@@ -40,7 +42,7 @@ export function ListaUnificaciones() {
   const [elegido, setElegido] = useState<RangoFechas>({ desde: `${hoy.slice(0, 7)}-01`, hasta: hoy });
   const rango = rangoDelPeriodo(periodo, hoy, elegido);
   const { datos, cargando, error, recargar } = useDatosSis<RangoFechas & { unificaciones: Unificacion[] }>(
-    `${RUTA_API}?desde=${rango.desde}&hasta=${rango.hasta}`, "No se pudo cargar el listado.", gestiona,
+    `${RUTA_API}?desde=${rango.desde}&hasta=${rango.hasta}`, "No se pudo cargar el listado.", puedeEntrar,
   );
   const [texto, setTexto] = useState("");
   const [porAnular, setPorAnular] = useState<Unificacion | null>(null);
@@ -48,8 +50,8 @@ export function ListaUnificaciones() {
   const [errorExcel, setErrorExcel] = useState("");
 
   useEffect(() => {
-    if (!loading && !gestiona) router.replace("/");
-  }, [loading, gestiona, router]);
+    if (!loading && !puedeEntrar) router.replace("/");
+  }, [loading, puedeEntrar, router]);
 
   // Al cambiar de período, lo que quedó del anterior no se muestra como si fuera de este.
   const alDia = datos !== null && datos.desde === rango.desde && datos.hasta === rango.hasta;
@@ -58,7 +60,7 @@ export function ListaUnificaciones() {
   const visibles = useMemo(() => lista.filter((u) => coincideUnificacion(u, texto)), [lista, texto]);
   const buscando = texto.trim() !== "";
 
-  if (loading || !gestiona) return null;
+  if (loading || !puedeEntrar) return null;
 
   const anular = async (u: Unificacion, motivo: string) => {
     await llamar(`${RUTA_API}/${encodeURIComponent(u.id)}`, "PATCH", { anular: true, motivo });
@@ -70,9 +72,11 @@ export function ListaUnificaciones() {
   return (
     <div className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
       <Hero icono={Merge} titulo="Unificación de expedientes" dato={alDia ? textoConteo(conteo) : undefined}>
-        <Link prefetch={false} href={rutaReportar} className={botonHero}>
-          <Merge size={16} aria-hidden="true" />Reportar unificación
-        </Link>
+        {gestiona && (
+          <Link prefetch={false} href={rutaReportar} className={botonHero}>
+            <Merge size={16} aria-hidden="true" />Reportar unificación
+          </Link>
+        )}
       </Hero>
 
       <div className="space-y-3">
@@ -112,7 +116,7 @@ export function ListaUnificaciones() {
                 <col className="w-[8rem]" />
                 <col className="w-[8rem]" />
                 <col className="w-[13rem]" />
-                <col className="w-[6rem]" />
+                {gestiona && <col className="w-[6rem]" />}
               </colgroup>
               <thead className="border-b border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-800/40">
                 <tr>
@@ -121,7 +125,7 @@ export function ListaUnificaciones() {
                   <th scope="col" className={th}>Descartado</th>
                   <th scope="col" className={th}>Unificado el</th>
                   <th scope="col" className={th}>Reportado por</th>
-                  <th scope="col" className={th}><span className="sr-only">Acciones</span></th>
+                  {gestiona && <th scope="col" className={th}><span className="sr-only">Acciones</span></th>}
                 </tr>
               </thead>
               {/* Un <tbody> por unificación: la anulada lleva debajo, a todo el ancho, quién la anuló y por qué. */}
@@ -141,17 +145,19 @@ export function ListaUnificaciones() {
                         <span className="block text-xs tabular-nums text-slate-500 dark:text-slate-400">{fechaHoraRegistro(u.reportadoEn)}</span>
                       </td>
                       {/* El botón trae su propio relleno: la celda cede el suyo para que quepa en la columna. */}
-                      <td className="whitespace-nowrap py-2.5 pl-0 pr-2 text-right align-top">
-                        {u.puedeAnular && (
-                          <button type="button" onClick={() => setPorAnular(u)} className={botonTextoAnula}>
-                            <Ban size={13} aria-hidden="true" />Anular
-                          </button>
-                        )}
-                      </td>
+                      {gestiona && (
+                        <td className="whitespace-nowrap py-2.5 pl-0 pr-2 text-right align-top">
+                          {u.puedeAnular && (
+                            <button type="button" onClick={() => setPorAnular(u)} className={botonTextoAnula}>
+                              <Ban size={13} aria-hidden="true" />Anular
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                     {esAnulada && (
                       <tr>
-                        <td colSpan={6} className="px-4 pb-3"><Anulacion unificacion={u} /></td>
+                        <td colSpan={gestiona ? 6 : 5} className="px-4 pb-3"><Anulacion unificacion={u} /></td>
                       </tr>
                     )}
                   </tbody>
@@ -202,9 +208,11 @@ export function ListaUnificaciones() {
         </Vacio>
       ) : (
         <Vacio icono={Merge} titulo={periodo === "todas" ? "Aún no se ha reportado ninguna unificación" : "Ninguna unificación en estas fechas"}>
-          <Link prefetch={false} href={rutaReportar} className={botonPrimario}>
-            <Merge size={16} aria-hidden="true" />Reportar unificación
-          </Link>
+          {gestiona && (
+            <Link prefetch={false} href={rutaReportar} className={botonPrimario}>
+              <Merge size={16} aria-hidden="true" />Reportar unificación
+            </Link>
+          )}
         </Vacio>
       )}
 

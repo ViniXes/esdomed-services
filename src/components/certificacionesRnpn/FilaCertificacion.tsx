@@ -71,6 +71,9 @@ export function FilaCertificacion({ certificacion: c, hoy, onAbrir, marca, child
             <Pastilla tono={TONO_ESTADO[c.estado]}>{NOMBRE_ESTADO_CERTIFICACION[c.estado]}</Pastilla>
             {c.ubicacion && !anulada && <p className={`${secundario} mt-1`}>Carpeta {c.ubicacion.carpeta}</p>}
             {c.recibidaPorNombre && !anulada && <p className={`${secundario} break-words`}>Recibió {c.recibidaPorNombre}</p>}
+            {c.comentarios.length > 0 && (
+              <p className={secundario}>{c.comentarios.length === 1 ? "1 comentario" : `${c.comentarios.length} comentarios`}</p>
+            )}
           </div>
         )}
 

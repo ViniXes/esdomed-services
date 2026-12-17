@@ -10,7 +10,7 @@ import { Contexto, Parte, PreguntaFecha, Titulo, fechaLarga } from "@/components
 import {
   Aviso, Dialogo, Hero, Pasos, botonHeroSuave, botonPrimario, entrada, etiquetaCls, inputCls, preguntaCls,
 } from "@/components/sis/ui";
-import { gestionaUnificaciones, rutaUnificaciones } from "@/lib/accesoUnificaciones";
+import { gestionaUnificaciones, rutaUnificaciones, veUnificaciones } from "@/lib/accesoUnificaciones";
 import { nombrePropio } from "@/lib/consultaExterna/nombres";
 import { hoyElSalvador } from "@/lib/sisFormato";
 import { diaAnterior, fechaBajaTexto } from "@/lib/usuariosSisDeshabilitados";
@@ -60,8 +60,8 @@ export function ReportarUnificacion() {
   const ayer = diaAnterior(hoy);
 
   useEffect(() => {
-    if (!loading && !gestiona) router.replace("/");
-  }, [loading, gestiona, router]);
+    if (!loading && !gestiona) router.replace(veUnificaciones(profile?.role) ? ruta : "/");
+  }, [loading, gestiona, profile?.role, ruta, router]);
 
   // Cada paso empieza arriba: en celular el anterior deja la vista a media página.
   useEffect(() => {

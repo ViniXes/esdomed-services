@@ -10,7 +10,7 @@ import { expedientesRelacionados, type RangoFechas } from "@/lib/unificacionesEx
 import { unificacionesDe } from "@/lib/unificacionesExpedienteServidor";
 import {
   COLECCION_CERTIFICACIONES, DOC_RESUMEN_CERTIFICACIONES, contarPendientes, conteoCertificaciones, ordenarCertificaciones, ubicacionCertificacion,
-  type AccionHistorial, type Certificacion, type ConteoCertificaciones, type DatosCertificacion, type EstadoCertificacion, type PasoHistorial,
+  type AccionHistorial, type Certificacion, type Comentario, type ConteoCertificaciones, type DatosCertificacion, type EstadoCertificacion, type PasoHistorial,
   type UbicacionCertificacion,
 } from "@/lib/certificacionesRnpn";
 
@@ -37,8 +37,11 @@ async function fallecidosEntre(expedientes: string[]): Promise<Set<string>> {
   );
 }
 
-/** El documento tal como lo ve la pantalla: sin uids. */
-function aCertificacion(doc: DocumentSnapshot, fallecidos: Set<string>): Certificacion {
+/**
+ * El documento tal como lo ve la pantalla: sin uids. La bitácora es de ESDOMED y
+ * solo va si se pide (`conBitacora`): olvidarlo la esconde, no la muestra de más.
+ */
+function aCertificacion(doc: DocumentSnapshot, fallecidos: Set<string>, conBitacora: boolean): Certificacion {
   const d = doc.data() ?? {};
   return {
     id: doc.id,
@@ -60,13 +63,16 @@ function aCertificacion(doc: DocumentSnapshot, fallecidos: Set<string>): Certifi
     historial: (Array.isArray(d.historial) ? d.historial : []).map((h): PasoHistorial => ({
       accion: h.accion as AccionHistorial, porNombre: texto(h.porNombre), en: fechaIso(h.en), detalle: texto(h.detalle),
     })),
+    comentarios: (conBitacora && Array.isArray(d.comentarios) ? d.comentarios : []).map((c): Comentario => ({
+      texto: String(c.texto ?? ""), porNombre: texto(c.porNombre), en: fechaIso(c.en),
+    })),
   };
 }
 
-async function leer(consulta: Query): Promise<Certificacion[]> {
+async function leer(consulta: Query, conBitacora = false): Promise<Certificacion[]> {
   const { docs } = await consulta.get();
   const fallecidos = await fallecidosEntre(docs.map((d) => texto(d.data().expediente)));
-  return ordenarCertificaciones(docs.map((d) => aCertificacion(d, fallecidos)));
+  return ordenarCertificaciones(docs.map((d) => aCertificacion(d, fallecidos, conBitacora)));
 }
 
 /** Las que esperan algo de una de las dos áreas. De paso corrige el contador del menú si quedó desfasado. */
@@ -84,17 +90,17 @@ export async function leerPendientes(): Promise<Certificacion[]> {
 }
 
 /** Todo lo entregado en esas fechas, en cualquier estado. Sin tope: de aquí sale el informe. */
-export function leerRegistro({ desde, hasta }: RangoFechas): Promise<Certificacion[]> {
+export function leerRegistro({ desde, hasta }: RangoFechas, conBitacora: boolean): Promise<Certificacion[]> {
   let consulta: Query = coleccion();
   if (desde) consulta = consulta.where("fechaEntrega", ">=", desde);
   if (hasta) consulta = consulta.where("fechaEntrega", "<=", hasta);
-  return leer(consulta);
+  return leer(consulta, conBitacora);
 }
 
-export async function leerCertificacion(id: string): Promise<Certificacion | null> {
+export async function leerCertificacion(id: string, conBitacora = false): Promise<Certificacion | null> {
   const doc = await coleccion().doc(id).get();
   if (!doc.exists) return null;
-  return aCertificacion(doc, await fallecidosEntre([texto(doc.data()?.expediente)]));
+  return aCertificacion(doc, await fallecidosEntre([texto(doc.data()?.expediente)]), conBitacora);
 }
 
 /** Las de un paciente (sin las anuladas), también las guardadas con otro expediente que se le unificó. */
@@ -218,6 +224,13 @@ export const anularCertificacion = (id: string, motivo: string, quien: QuienLlam
   cambiar(id, "anular", quien, () => ({
     despues: "anulada",
     datos: { motivo, historial: FieldValue.arrayUnion(paso("anulacion", quien, motivo)) },
+  }));
+
+/** ESDOMED anota algo en la bitácora de una archivada. Solo se agrega: lo escrito no se cambia ni se borra. */
+export const comentarCertificacion = (id: string, comentario: string, quien: QuienLlama) =>
+  cambiar(id, "comentar", quien, () => ({
+    despues: "archivada",
+    datos: { comentarios: FieldValue.arrayUnion({ texto: comentario, porId: quien.uid, porNombre: quien.nombre, en: Timestamp.now() }) },
   }));
 
 /**

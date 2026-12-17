@@ -13,6 +13,9 @@ export const RUTA_UNIFICACIONES_CE = "/consulta-externa/unificaciones";
 export const gestionaUnificaciones = (rol: Rol): boolean =>
   rol === "esdomed" || rol === "asistente_esdomed" || rol === "admin" || rol === "agenda_ce";
 
+/** Abren el listado: quienes las reportan y DIMES, que solo lo consulta (pedido del usuario, 2026-12-17). */
+export const veUnificaciones = (rol: Rol): boolean => gestionaUnificaciones(rol) || rol === "medico_licenciado_dimes";
+
 /** Dónde tiene cada quien la pantalla: `agenda_ce` solo entra a Consulta Externa. */
 export const rutaUnificaciones = (rol: Rol): string => (rol === "agenda_ce" ? RUTA_UNIFICACIONES_CE : RUTA_UNIFICACIONES);
 
