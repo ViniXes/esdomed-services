@@ -1,7 +1,7 @@
 import { Pastilla, type TonoPastilla } from "@/components/sis/ui";
 import { fechaBajaTexto } from "@/lib/usuariosSisDeshabilitados";
 import {
-  DIAS_SIN_CONFIRMAR, NOMBRE_ESTADO_CERTIFICACION, diasEntre, nombreCertificacion, type Certificacion, type EstadoCertificacion,
+  DIAS_SIN_CONFIRMAR, NOMBRE_ESTADO_CERTIFICACION, diasSinConfirmar, nombreCertificacion, type Certificacion, type EstadoCertificacion,
 } from "@/lib/certificacionesRnpn";
 
 export const TONO_ESTADO: Record<EstadoCertificacion, TonoPastilla> = {
@@ -28,7 +28,7 @@ export function FilaCertificacion({ certificacion: c, hoy, onAbrir, marca, child
   children?: React.ReactNode;
 }) {
   const anulada = c.estado === "anulada";
-  const dias = c.estado === "entregada" ? diasEntre(c.fechaEntrega, hoy) : 0;
+  const dias = diasSinConfirmar(c, hoy);
   return (
     <li className="flex gap-3 px-4 py-3.5">
       {marca}
@@ -59,7 +59,7 @@ export function FilaCertificacion({ certificacion: c, hoy, onAbrir, marca, child
           <p>Entregada el {fechaBajaTexto(c.fechaEntrega)}</p>
           <p className={`${secundario} break-words`}>{c.entregadaPorNombre}</p>
           {dias >= DIAS_SIN_CONFIRMAR && (
-            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">Hace {dias} días, sin confirmar</p>
+            <p className="text-xs font-semibold text-amber-700 dark:text-amber-400">Lleva {dias} días sin confirmar</p>
           )}
         </div>
 

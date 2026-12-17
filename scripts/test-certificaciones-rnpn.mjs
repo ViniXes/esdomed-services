@@ -77,7 +77,8 @@ assert.deepEqual(falla([una, { ...una, numero: "0123" }]), [4, 1], "repetida en 
 assert.equal(c.validarEntrega({ fechaEntrega: HOY, certificaciones: [una, { ...una, numero: "0124" }] }, HOY).ok, true, "otra igual con otro número sí");
 assert.deepEqual(falla(Array.from({ length: c.MAX_POR_ENTREGA + 1 }, (_, i) => ({ ...una, numero: String(i) }))), [4, 0]);
 assert.deepEqual(falla([una], "2026-12-21"), [3, 0], "futura");
-assert.deepEqual(falla([una], "2026-12-16"), [3, 0], "antes de empezar el registro");
+assert.deepEqual(falla([una], "2019-12-31"), [3, 0], "año mal elegido");
+for (const dia of ["2026-12-19", "2026-12-16", "2026-03-02", "2025-11-30"]) assert.equal(c.validarEntrega({ fechaEntrega: dia, certificaciones: [una] }, HOY).ok, true, `${dia}: cualquier día pasado`);
 assert.deepEqual(falla([una], "2026-02-30"), [3, 0]);
 assert.deepEqual(falla([una], ""), [3, 0]);
 assert.equal(c.validarFechaEntrega("2026-12-17", HOY).ok, true);
@@ -96,6 +97,10 @@ assert.equal(c.conservarHasta("2026-12-17"), "2036-12-17");
 assert.equal(c.conservarHasta("2028-02-29"), "2038-03-01");
 assert.equal(c.conservarHasta(""), "");
 assert.equal(c.diasEntre("2026-12-30", "2027-01-02"), 3);
+const espera = (x) => c.diasSinConfirmar({ estado: "entregada", fechaEntrega: "2026-11-01", entregadaEn: "2026-12-18T03:00:00Z", ...x }, HOY);
+assert.equal(espera({}), 3, "desde que se reportó (el 17 en El Salvador), no desde la entrega");
+assert.equal(espera({ estado: "archivada" }), 0);
+assert.equal(espera({ entregadaEn: null, fechaEntrega: "2026-12-16" }), 4);
 
 // ── Contador ──
 assert.deepEqual(c.conteoCertificaciones(undefined), { porConfirmar: 0, noRecibidas: 0 });

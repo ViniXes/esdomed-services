@@ -5,14 +5,17 @@
 // defunción, aunque comparten gaveta. Lógica pura: sin Firestore ni React.
 
 import { ARCHIVO_RESGUARDO } from "@/lib/fallecidos";
-import { coincideTexto, fechaHoraRegistro } from "@/lib/sisFormato";
+import { coincideTexto, fechaHoraRegistro, hoyElSalvador } from "@/lib/sisFormato";
 import { esExpediente, normalizarExpediente, validarPaciente } from "@/lib/unificacionesExpediente";
 import { esFechaReal, fechaBajaNumerica, type Validado } from "@/lib/usuariosSisDeshabilitados";
 
 export const COLECCION_CERTIFICACIONES = "certificaciones_rnpn";
 
-/** Se registra desde este día (decisión del usuario): lo que ya estaba en la gaveta no se cargó. */
-export const FECHA_INICIO_CERTIFICACIONES = "2026-12-17";
+/**
+ * Se puede reportar una entrega de cualquier día pasado (pedido del usuario,
+ * 2026-12-17: el calendario va libre). Este límite solo ataja un año mal elegido.
+ */
+export const FECHA_MINIMA_CERTIFICACION = "2020-01-01";
 /** Se conservan diez años y luego se destruyen; no salen del archivero. */
 export const ANIOS_CONSERVACION = 10;
 /** Días sin confirmar a partir de los que la fila lo avisa. */
@@ -154,6 +157,15 @@ export function conservarHasta(fechaEntrega: string): string {
 export const diasEntre = (desde: string, hasta: string): number =>
   Math.round((Date.parse(`${hasta}T12:00:00Z`) - Date.parse(`${desde}T12:00:00Z`)) / 864e5);
 
+/**
+ * Días que lleva esperando a ESDOMED. Cuenta desde que se reportó, no desde la
+ * entrega: una de hace un mes que se reporta hoy no nace atrasada.
+ */
+export function diasSinConfirmar(c: Pick<Certificacion, "estado" | "fechaEntrega" | "entregadaEn">, hoy: string): number {
+  if (c.estado !== "entregada") return 0;
+  return diasEntre(c.entregadaEn ? hoyElSalvador(new Date(c.entregadaEn)) : c.fechaEntrega, hoy);
+}
+
 // ── Validación (la misma en el asistente y en la API) ──
 
 const textoSimple = (valor: unknown, max: number): string => String(valor ?? "").replace(/\s+/g, " ").trim().slice(0, max);
@@ -180,9 +192,7 @@ export function validarFechaEntrega(valor: unknown, hoy: string): Validado<{ fec
   if (!fecha) return { ok: false, error: "Indica la fecha de entrega." };
   if (!esFechaReal(fecha)) return { ok: false, error: "La fecha de entrega no es válida." };
   if (fecha > hoy) return { ok: false, error: "La fecha de entrega no puede ser posterior a hoy." };
-  if (fecha < FECHA_INICIO_CERTIFICACIONES) {
-    return { ok: false, error: `El registro empezó el ${fechaBajaNumerica(FECHA_INICIO_CERTIFICACIONES)}: no lleva entregas anteriores.` };
-  }
+  if (fecha < FECHA_MINIMA_CERTIFICACION) return { ok: false, error: "Revisa el año de la fecha de entrega." };
   return { ok: true, fechaEntrega: fecha };
 }
 

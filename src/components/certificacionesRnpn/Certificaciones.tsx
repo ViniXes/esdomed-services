@@ -14,7 +14,7 @@ import { RUTA_ENTREGAR_CERTIFICACIONES, entregaCertificaciones, veCertificacione
 import { hoyElSalvador } from "@/lib/sisFormato";
 import { rangoDelPeriodo, type PeriodoUnificaciones, type RangoFechas } from "@/lib/unificacionesExpediente";
 import {
-  FECHA_INICIO_CERTIFICACIONES, coincideCertificacion, contarPendientes, filasExcelCertificaciones, nombreCertificacion, type Certificacion,
+  FECHA_MINIMA_CERTIFICACION, coincideCertificacion, contarPendientes, filasExcelCertificaciones, nombreCertificacion, type Certificacion,
 } from "@/lib/certificacionesRnpn";
 import { DialogoRecibir } from "./DialogoRecibir";
 import { FichaCertificacion, type AccionEnDialogo } from "./FichaCertificacion";
@@ -42,7 +42,7 @@ export function Certificaciones() {
   const hoy = hoyElSalvador();
   const [vista, setVista] = useState<Vista>("pendientes");
   const [periodo, setPeriodo] = useState<PeriodoUnificaciones>("30d");
-  const [elegido, setElegido] = useState<RangoFechas>({ desde: FECHA_INICIO_CERTIFICACIONES, hasta: hoy });
+  const [elegido, setElegido] = useState<RangoFechas>({ desde: `${hoy.slice(0, 7)}-01`, hasta: hoy });
   const [texto, setTexto] = useState("");
   const rango = rangoDelPeriodo(periodo, hoy, elegido);
 
@@ -157,7 +157,7 @@ export function Certificaciones() {
       ) : (
         <>
           <div className="space-y-3">
-            <FiltroPeriodo periodo={periodo} onPeriodo={setPeriodo} elegido={elegido} onElegir={setElegido} minimo={FECHA_INICIO_CERTIFICACIONES} hoy={hoy} />
+            <FiltroPeriodo periodo={periodo} onPeriodo={setPeriodo} elegido={elegido} onElegir={setElegido} minimo={FECHA_MINIMA_CERTIFICACION} hoy={hoy} />
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
               <Buscador valor={texto} onChange={setTexto} etiqueta="Buscar por expediente, paciente, certificación o número" />
               <div className="flex gap-2">

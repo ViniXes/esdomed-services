@@ -18,7 +18,7 @@ import { hoyElSalvador } from "@/lib/sisFormato";
 import { PACIENTE_MAX, normalizarExpediente, type PacienteDeExpediente } from "@/lib/unificacionesExpediente";
 import { diaAnterior, fechaBajaTexto } from "@/lib/usuariosSisDeshabilitados";
 import {
-  DETALLE_MAX, FECHA_INICIO_CERTIFICACIONES, GRUPOS_CERTIFICACION, MAX_POR_ENTREGA, NUMERO_MAX, OBSERVACION_MAX, TIPOS_CERTIFICACION,
+  DETALLE_MAX, FECHA_MINIMA_CERTIFICACION, GRUPOS_CERTIFICACION, MAX_POR_ENTREGA, NUMERO_MAX, OBSERVACION_MAX, TIPOS_CERTIFICACION,
   nombreCertificacion, validarCertificacion, validarEntrega, validarFechaEntrega, validarPacienteCertificacion,
   type Certificacion, type DatosCertificacion,
 } from "@/lib/certificacionesRnpn";
@@ -386,11 +386,8 @@ function Asistente({ original }: { original: Certificacion | null }) {
                 etiqueta="Fecha de entrega"
                 valor={fecha}
                 onChange={(f) => { setFecha(f); if (error) setError(""); }}
-                atajos={[
-                  { texto: "Hoy", fecha: hoy },
-                  ...(ayer >= FECHA_INICIO_CERTIFICACIONES ? [{ texto: "Ayer", fecha: ayer }] : []),
-                ]}
-                minimo={FECHA_INICIO_CERTIFICACIONES}
+                atajos={[{ texto: "Hoy", fecha: hoy }, { texto: "Ayer", fecha: ayer }]}
+                minimo={FECHA_MINIMA_CERTIFICACION}
                 maximo={hoy}
               />
             </>
