@@ -15,7 +15,7 @@ import { usePacienteDeExpediente } from "@/components/unificaciones/usePacienteD
 import { RUTA_CERTIFICACIONES, entregaCertificaciones, puedeCertificacion } from "@/lib/accesoCertificacionesRnpn";
 import { nombrePropio } from "@/lib/consultaExterna/nombres";
 import { hoyElSalvador } from "@/lib/sisFormato";
-import { PACIENTE_MAX, normalizarExpediente, type PacienteDeExpediente } from "@/lib/unificacionesExpediente";
+import { PACIENTE_MAX, esExpediente, normalizarExpediente, type PacienteDeExpediente } from "@/lib/unificacionesExpediente";
 import { diaAnterior, fechaBajaTexto } from "@/lib/usuariosSisDeshabilitados";
 import {
   DETALLE_MAX, FECHA_MINIMA_CERTIFICACION, GRUPOS_CERTIFICACION, MAX_POR_ENTREGA, NUMERO_MAX, OBSERVACION_MAX, TIPOS_CERTIFICACION,
@@ -89,7 +89,7 @@ function Asistente({ original }: { original: Certificacion | null }) {
   const resumenVisto = useRef(false);
   const ids = useId();
 
-  const busqueda = usePacienteDeExpediente<PacienteConCertificaciones>(borrador.expediente, true, `${RUTA_API}/paciente`);
+  const busqueda = usePacienteDeExpediente<PacienteConCertificaciones>(borrador.expediente, true, `${RUTA_API}/paciente`, esExpediente);
   // El nombre es el de services; se escribe solo si no conoce el expediente.
   const nombre = busqueda.estado === "encontrado" && busqueda.paciente ? busqueda.paciente.nombre : borrador.paciente;
   const escribeNombre = busqueda.estado === "no_encontrado" || busqueda.estado === "error";

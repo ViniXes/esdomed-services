@@ -373,7 +373,7 @@ function CampoExpediente({ etiqueta, texto, busqueda, autoFocus, onChange, onNor
   busqueda: BusquedaExpediente;
   autoFocus?: boolean;
   onChange: (texto: string) => void;
-  /** Solo arregla cómo se escribió ("1234526" → "12345-26"): no cambia de expediente. */
+  /** Solo arregla cómo se escribió ("1234526" → "12345-26", "t-60355" → "T60355"): no cambia de expediente. */
   onNormalizar: (texto: string) => void;
   onEnter: () => void;
 }) {
@@ -390,7 +390,7 @@ function CampoExpediente({ etiqueta, texto, busqueda, autoFocus, onChange, onNor
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => onNormalizar(normalizarExpediente(texto))}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); onEnter(); } }}
-          placeholder="12345-26"
+          placeholder="12345-26 o T60355"
           maxLength={20}
           autoComplete="off"
           spellCheck={false}

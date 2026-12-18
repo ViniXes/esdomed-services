@@ -168,9 +168,9 @@ export function claveTextoFG(s: unknown): string {
     .trim();
 }
 
-/** "  9113 - 26 " → "9113-26". */
+/** "  9113 - 26 " → "9113-26"; un temporal, junto: "t-60355" → "T60355". */
 export function normalizarExpedienteFG(s: unknown): string {
-  return String(s ?? "").replace(/\s+/g, "").replace(/[‐-―]/g, "-").toUpperCase();
+  return String(s ?? "").replace(/\s+/g, "").replace(/[‐-―]/g, "-").toUpperCase().replace(/^T-(?=\d)/, "T");
 }
 
 /** El SIS escribe "NO PROPORCIONADO NO PROPORCIONADO" cuando no hay dato. */
@@ -272,7 +272,8 @@ export function filtrarFechaGenerica(
 export function validarUnificacion(expediente: string, destinoCrudo: string): string | null {
   const destino = normalizarExpedienteFG(destinoCrudo);
   if (!destino) return "Escriba el expediente con el que se unificó.";
-  if (!/^\d{1,6}-\d{2}$/.test(destino)) return "El expediente debe tener la forma 12345-26.";
+  // Con su año o temporal (T60355), como en Unificación de expedientes.
+  if (!/^(\d{1,7}-\d{2}|T\d{1,9})$/.test(destino)) return "El expediente debe tener la forma 12345-26, o T60355 si es temporal.";
   if (destino === normalizarExpedienteFG(expediente)) return "No puede unificarse consigo mismo.";
   return null;
 }

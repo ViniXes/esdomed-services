@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { consultaUnificacion } from "@/lib/accesoUnificaciones";
 import { quienLlama } from "@/lib/quienLlama";
-import { esExpediente, normalizarExpediente } from "@/lib/unificacionesExpediente";
+import { esExpedienteUnificable, normalizarExpediente } from "@/lib/unificacionesExpediente";
 import { unificacionesDe } from "@/lib/unificacionesExpedienteServidor";
 
 /** Más que los ingresados del hospital: un reporte completo cabe de una vez. */
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
   if (!Array.isArray(cuerpo?.expedientes) || cuerpo.expedientes.length > MAX_EXPEDIENTES) {
     return NextResponse.json({ error: "Solicitud inválida." }, { status: 400 });
   }
-  const expedientes = cuerpo.expedientes.map((e) => normalizarExpediente(e)).filter(esExpediente);
+  const expedientes = cuerpo.expedientes.map((e) => normalizarExpediente(e)).filter(esExpedienteUnificable);
 
   try {
     return NextResponse.json(

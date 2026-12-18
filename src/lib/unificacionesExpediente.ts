@@ -68,10 +68,10 @@ export interface PacienteDeExpediente {
 /**
  * "  0123 - 26 " → "123-26"; "1234526" → "12345-26" si termina en un año que
  * pudo tener un expediente (de 2020 a `anioActual`). "15193" se queda igual: le
- * falta el año y no se adivina.
+ * falta el año y no se adivina. Un temporal se escribe junto: "t-60355" → "T60355".
  */
 export function normalizarExpediente(valor: unknown, anioActual = new Date().getFullYear()): string {
-  let limpio = String(valor ?? "").replace(/\s+/g, "").replace(/[‐-―−]/g, "-").toUpperCase();
+  let limpio = String(valor ?? "").replace(/\s+/g, "").replace(/[‐-―−]/g, "-").toUpperCase().replace(/^T-(?=\d)/, "T");
   if (/^\d{4,9}$/.test(limpio)) {
     const anio = Number(limpio.slice(-2));
     if (anio >= 20 && anio <= anioActual % 100) limpio = `${limpio.slice(0, -2)}-${limpio.slice(-2)}`;
@@ -82,6 +82,14 @@ export function normalizarExpediente(valor: unknown, anioActual = new Date().get
 /** Forma del SIS: número, guion y los dos dígitos del año. */
 export const esExpediente = (expediente: string): boolean => /^\d{1,7}-\d{2}$/.test(expediente);
 
+/** Expediente temporal del SIS: una T y el número, sin año ("T60355"). */
+export const esExpedienteTemporal = (expediente: string): boolean => /^T\d{1,9}$/.test(expediente);
+
+/** Lo que se puede unificar: un expediente con su año o uno temporal (pedido del usuario, 2026-12-18). */
+export const esExpedienteUnificable = (expediente: string): boolean => esExpediente(expediente) || esExpedienteTemporal(expediente);
+
+export const AYUDA_EXPEDIENTE_UNIFICABLE = "va con su año, como 12345-26, o es temporal, como T60355";
+
 // ── Validación (la misma en el asistente y en la API) ──
 
 export function validarExpedientes(a: unknown, b: unknown): Validado<{ a: string; b: string }> {
@@ -89,7 +97,7 @@ export function validarExpedientes(a: unknown, b: unknown): Validado<{ a: string
   const otro = normalizarExpediente(b);
   if (!uno || !otro) return { ok: false, error: "Escribe los dos expedientes del paciente." };
   for (const exp of [uno, otro]) {
-    if (!esExpediente(exp)) return { ok: false, error: `Revisa el expediente «${exp.slice(0, 20)}»: va con su año, como 12345-26.` };
+    if (!esExpedienteUnificable(exp)) return { ok: false, error: `Revisa el expediente «${exp.slice(0, 20)}»: ${AYUDA_EXPEDIENTE_UNIFICABLE}.` };
   }
   if (uno === otro) return { ok: false, error: "Es el mismo expediente dos veces." };
   return { ok: true, a: uno, b: otro };

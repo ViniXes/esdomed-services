@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { gestionaUnificaciones } from "@/lib/accesoUnificaciones";
 import { quienLlama } from "@/lib/quienLlama";
-import { esExpediente, normalizarExpediente } from "@/lib/unificacionesExpediente";
+import { esExpedienteUnificable, normalizarExpediente } from "@/lib/unificacionesExpediente";
 import { pacienteDeExpediente } from "@/lib/unificacionesExpedienteServidor";
 
 // GET ?expediente= — de quién es ese expediente, si services lo conoce, para
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!quien) return NextResponse.json({ error: "No autorizado" }, { status: 403 });
 
   const expediente = normalizarExpediente(new URL(req.url).searchParams.get("expediente"));
-  if (!esExpediente(expediente)) return NextResponse.json({ error: "Expediente inválido." }, { status: 400 });
+  if (!esExpedienteUnificable(expediente)) return NextResponse.json({ error: "Expediente inválido." }, { status: 400 });
 
   try {
     return NextResponse.json(await pacienteDeExpediente(expediente), { headers: { "Cache-Control": "private, no-store" } });

@@ -422,7 +422,7 @@ function FichaPaciente({ id, p, hoy, marcar }: { id: string; p: PacienteFechaGen
             </div>
             {abrirUnificar && (
               <form className="mt-2 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void ejecutar("unificado", destino); }}>
-                <input value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Expediente con el que quedó (12345-26)" autoFocus
+                <input value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Expediente con el que quedó (12345-26 o T60355)" autoFocus
                   className="w-64 rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100" />
                 <button type="submit" disabled={guardando}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500 disabled:opacity-50">

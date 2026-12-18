@@ -80,5 +80,8 @@ assert.equal(m.validarUnificacion("100-26", "15062-26"), null);
 assert.ok(m.validarUnificacion("100-26", ""));
 assert.ok(m.validarUnificacion("100-26", "100-26"));
 assert.ok(m.validarUnificacion("100-26", "abc"));
+assert.equal(m.validarUnificacion("100-26", "t-60355"), null, "temporal");
+assert.equal(m.normalizarExpedienteFG("t 60355"), "T60355");
+assert.ok(m.validarUnificacion("100-26", "T"));
 
 console.log("OK: fecha genérica");

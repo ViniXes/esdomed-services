@@ -57,6 +57,19 @@ assert.deepEqual(u.validarExpedientes("12345-26", "678-25"), { ok: true, a: "123
 assert.equal(u.validarExpedientes("12345-26", "").ok, false);
 assert.equal(u.validarExpedientes("12345-26", "012345 - 26").ok, false, "es el mismo");
 assert.equal(u.validarExpedientes("12345", "678-25").ok, false);
+// Temporales del SIS: una T y el número, sin año.
+assert.equal(norm(" t 60355 "), "T60355");
+assert.equal(norm("T-60355"), "T60355");
+assert.equal(u.esExpedienteTemporal("T60355"), true);
+assert.equal(u.esExpediente("T60355"), false, "certificaciones sigue pidiendo el año");
+assert.equal(u.esExpedienteUnificable("T60355"), true);
+assert.equal(u.esExpedienteUnificable("T"), false);
+assert.equal(u.esExpedienteUnificable("T603-55"), false);
+assert.equal(u.esExpedienteUnificable("X60355"), false);
+assert.deepEqual(u.validarExpedientes("12345-26", "t60355"), { ok: true, a: "12345-26", b: "T60355" });
+assert.deepEqual(u.validarExpedientes("T60355", "T-60356"), { ok: true, a: "T60355", b: "T60356" });
+assert.equal(u.validarExpedientes("T60355", "t 60355").ok, false, "es el mismo temporal");
+assert.match(u.validarExpedientes("12345-26", "T").error, /T60355/);
 
 // ── Reporte completo ──
 const HOY = "2026-12-17";
